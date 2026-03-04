@@ -1,0 +1,25 @@
+# Data (too large for git — download from NYC Open Data)
+*.csv
+
+# Trained models (reproducible via run_all.py)
+*.pkl
+*.pt
+
+# Node build artifacts (report generation)
+node_modules/
+package.json
+package-lock.json
+report.js
+
+# Python
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.vscode/
+.idea/
