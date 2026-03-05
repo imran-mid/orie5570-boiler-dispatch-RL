@@ -112,6 +112,7 @@ def run_experiment(
     weather_path=None,
     include_temp_forecast=False,
     result_tag=None,
+    small_state=False,
 ):
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
     MODELS_DIR.mkdir(parents=True, exist_ok=True)
@@ -119,6 +120,13 @@ def run_experiment(
     if seed is not None:
         set_global_seed(seed)
     csv_path = resolve_csv_path(csv_path)
+    resolved_tag = result_tag
+    if small_state:
+        if resolved_tag:
+            if not resolved_tag.endswith("small_state"):
+                resolved_tag = f"{resolved_tag}_small_state"
+        else:
+            resolved_tag = "small_state"
 
     print(f"\nUsing dataset: {csv_path}")
     print(f"Results directory: {RESULTS_DIR}")
@@ -134,6 +142,7 @@ def run_experiment(
             "use_weather": use_weather,
             "weather_path": str(weather_path) if weather_path else None,
             "include_temp_forecast": include_temp_forecast,
+            "small_state": small_state,
             "td_config": {
                 "alpha": 0.08,
                 "gamma": 0.99,
@@ -172,6 +181,7 @@ def run_experiment(
         use_weather=use_weather,
         weather_path=weather_path,
         include_temp_forecast=include_temp_forecast,
+        small_state=small_state,
     )
     td_agent = TabularQLearning(
         n_actions=5,
@@ -183,7 +193,7 @@ def run_experiment(
         lambda_=0.7,
     )
     td_agent.train(train_env, n_episodes=td_episodes)
-    td_plot_path = RESULTS_DIR / with_tag("td_training_curves.png", result_tag)
+    td_plot_path = RESULTS_DIR / with_tag("td_training_curves.png", resolved_tag)
     td_agent.plot_training(save_path=str(td_plot_path))
     td_agent.get_policy_summary()
 
@@ -197,13 +207,14 @@ def run_experiment(
         use_weather=use_weather,
         weather_path=weather_path,
         include_temp_forecast=include_temp_forecast,
+        small_state=small_state,
     )
     td_backtest_rewards, td_backtest_actions = td_agent.evaluate(
         test_env, n_episodes=eval_episodes
     )
     random_backtest = evaluate_random_agent(test_env, n_episodes=eval_episodes)
 
-    td_model_path = MODELS_DIR / with_tag("q_table.pkl", result_tag)
+    td_model_path = MODELS_DIR / with_tag("q_table.pkl", resolved_tag)
     td_agent.save(str(td_model_path))
 
     results["td"] = {
@@ -239,6 +250,7 @@ def run_experiment(
         use_weather=use_weather,
         weather_path=weather_path,
         include_temp_forecast=include_temp_forecast,
+        small_state=small_state,
     )
     dqn_agent = DQNAgent(
         state_dim=train_env2.observation_space.shape[0],
@@ -255,7 +267,7 @@ def run_experiment(
         use_priority=True,
     )
     dqn_agent.train(train_env2, n_episodes=dqn_episodes, update_every=4)
-    dqn_plot_path = RESULTS_DIR / with_tag("dqn_training_curves.png", result_tag)
+    dqn_plot_path = RESULTS_DIR / with_tag("dqn_training_curves.png", resolved_tag)
     dqn_agent.plot_training(save_path=str(dqn_plot_path))
 
     dqn_eval_rewards, dqn_eval_actions = dqn_agent.evaluate(train_env2, n_episodes=eval_episodes)
@@ -266,12 +278,13 @@ def run_experiment(
         use_weather=use_weather,
         weather_path=weather_path,
         include_temp_forecast=include_temp_forecast,
+        small_state=small_state,
     )
     dqn_backtest_rewards, dqn_backtest_actions = dqn_agent.evaluate(
         test_env2, n_episodes=eval_episodes
     )
 
-    dqn_model_path = MODELS_DIR / with_tag("dqn_model.pt", result_tag)
+    dqn_model_path = MODELS_DIR / with_tag("dqn_model.pt", resolved_tag)
     dqn_agent.save(str(dqn_model_path))
 
     results["dqn"] = {
@@ -365,7 +378,7 @@ def run_experiment(
     axes[1].grid(True, alpha=0.3, axis="y")
 
     plt.tight_layout()
-    comparison_training_path = RESULTS_DIR / with_tag("comparison_training.png", result_tag)
+    comparison_training_path = RESULTS_DIR / with_tag("comparison_training.png", resolved_tag)
     plt.savefig(comparison_training_path, dpi=150, bbox_inches="tight")
     print(f"Saved {comparison_training_path}")
 
@@ -421,7 +434,7 @@ def run_experiment(
     axes[1].grid(True, alpha=0.3, axis="y")
 
     plt.tight_layout()
-    comparison_backtest_path = RESULTS_DIR / with_tag("comparison_backtest.png", result_tag)
+    comparison_backtest_path = RESULTS_DIR / with_tag("comparison_backtest.png", resolved_tag)
     plt.savefig(comparison_backtest_path, dpi=150, bbox_inches="tight")
     print(f"Saved {comparison_backtest_path}")
 
@@ -464,7 +477,7 @@ def run_experiment(
     print(f"\nTD improvement over random (backtest): {td_improve:+.1f}%")
     print(f"DQN improvement over random (backtest): {dqn_improve:+.1f}%")
 
-    results_json_path = RESULTS_DIR / with_tag("results.json", result_tag)
+    results_json_path = RESULTS_DIR / with_tag("results.json", resolved_tag)
     save_results(results, results_json_path)
     print(f"\nSaved {results_json_path}")
 
@@ -482,6 +495,7 @@ if __name__ == "__main__":
     parser.add_argument("--weather-path", type=str, default=None)
     parser.add_argument("--include-temp-forecast", action="store_true")
     parser.add_argument("--result-tag", type=str, default=None)
+    parser.add_argument("--small-state", action="store_true")
     args = parser.parse_args()
 
     run_experiment(
@@ -494,4 +508,5 @@ if __name__ == "__main__":
         weather_path=args.weather_path,
         include_temp_forecast=args.include_temp_forecast,
         result_tag=args.result_tag,
+        small_state=args.small_state,
     )

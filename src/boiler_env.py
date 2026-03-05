@@ -51,12 +51,14 @@ class BoilerComplaintEnv(gym.Env):
         use_weather=False,
         weather_path=None,
         include_temp_forecast=False,
+        small_state=False,
     ):
         super().__init__()
 
         self.mode = mode
         self.use_weather = use_weather
         self.include_temp_forecast = include_temp_forecast
+        self.small_state = small_state
         self.weather_path = Path(weather_path).expanduser().resolve() if weather_path else None
         self._load_and_preprocess(csv_path, train_end_date)
         if self.use_weather:
@@ -422,7 +424,7 @@ class BoilerComplaintEnv(gym.Env):
                 return idx
         return len(upper_bounds)
 
-    def get_discretized_state(self, obs):
+    def get_discretized_state(self, obs, small_state=False):
         """
         Discretize continuous observation for tabular TD learning.
         Returns a hashable tuple suitable as a dictionary key.
@@ -441,6 +443,26 @@ class BoilerComplaintEnv(gym.Env):
         hour = int(obs[5])
         dow = int(obs[6])
         borough = int(obs[7])
+
+        if small_state or self.small_state:
+            # Coarser state space for faster, denser TD coverage.
+            open_bin = int(np.digitize(n_open, [15, 40]))       # 0-14, 15-39, 40+
+            new_bin = int(np.digitize(n_new, [3, 8]))           # 0-2, 3-7, 8+
+            rec_bin = int(np.digitize(n_recurrent, [1, 4]))     # 0, 1-3, 4+
+
+            # Season mapping unchanged.
+            if month in [12, 1, 2]:
+                season = 0
+            elif month in [3, 11]:
+                season = 1
+            elif month in [4, 5, 10]:
+                season = 2
+            else:
+                season = 3
+
+            hour_bin = hour // 6   # 0-5, 6-11, 12-17, 18-23
+            is_weekend = 1 if dow >= 5 else 0
+            return (open_bin, new_bin, rec_bin, season, hour_bin, is_weekend)
 
         # Finer buckets for TD to better distinguish "moderate" vs "severe" backlog.
         open_bin = self._bucketize(
