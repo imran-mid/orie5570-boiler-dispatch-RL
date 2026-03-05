@@ -111,28 +111,32 @@ function codeSection(filename) {
 }
 
 const doc = new Document({
-  header: new Header({
-    children: [
-      new Paragraph({
-        text: "RL for Boiler Complaint Dispatch | ORIE 5570",
-        alignment: AlignmentType.CENTER,
-        spacing: { after: 80 }
-      })
-    ]
-  }),
-  footer: new Footer({
-    children: [
-      new Paragraph({
-        alignment: AlignmentType.CENTER,
-        children: [
-          new TextRun({ text: "Page ", size: 18 }),
-          new TextRun({ children: [PageNumber.CURRENT], size: 18 }),
-        ]
-      })
-    ]
-  }),
   sections: [{
     properties: {},
+    headers: {
+      default: new Header({
+        children: [
+          new Paragraph({
+            text: "RL for Boiler Complaint Dispatch | ORIE 5570",
+            alignment: AlignmentType.CENTER,
+            spacing: { after: 80 }
+          })
+        ]
+      })
+    },
+    footers: {
+      default: new Footer({
+        children: [
+          new Paragraph({
+            alignment: AlignmentType.CENTER,
+            children: [
+              new TextRun({ text: "Page ", size: 18 }),
+              new TextRun({ children: [PageNumber.CURRENT], size: 18 }),
+            ]
+          })
+        ]
+      })
+    },
     children: [
       new Paragraph({ heading: HeadingLevel.HEADING_1, children: [new TextRun("NYC DOB Boiler Complaint Dispatch: Reinforcement Learning Policy")] }),
       new Paragraph({ spacing: { after: 160 }, children: [new TextRun("")] }),
