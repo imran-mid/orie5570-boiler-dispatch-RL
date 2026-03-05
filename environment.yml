@@ -1,0 +1,14 @@
+name: rl-orie5570
+channels:
+  - defaults
+dependencies:
+  - python=3.11
+  - pip
+  - pip:
+      - gymnasium
+      - numpy
+      - pandas
+      - matplotlib
+      - seaborn
+      - torch
+      - python-docx

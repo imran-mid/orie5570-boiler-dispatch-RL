@@ -23,3 +23,6 @@ Thumbs.db
 # IDE
 .vscode/
 .idea/
+
+# LLM instructions
+CODEX_INSTRUCTIONS.md

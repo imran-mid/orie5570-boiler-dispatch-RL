@@ -17,7 +17,9 @@ The DQN agent learns to favour scheduled inspections (78%) over passive closure 
 ## Setup
 
 ```bash
-pip install gymnasium numpy pandas matplotlib seaborn torch
+conda env create -f environment.yml
+conda activate rl-orie5570
+npm install
 ```
 
 ## Data
@@ -31,7 +33,7 @@ Download the dataset from [NYC Open Data — 311 Service Requests](https://data.
 
 **Run everything (train both agents + generate comparison plots):**
 ```bash
-python run_all.py
+python src/run_all.py
 ```
 
 **Run individual components:**
@@ -40,10 +42,10 @@ python run_all.py
 jupyter notebook boiler_311_eda.ipynb
 
 # Train only TD Q-Learning
-python td_qlearning.py
+python src/td_qlearning.py
 
 # Train only DQN
-python dqn_agent.py
+python src/dqn_agent.py
 ```
 
 ## Project Structure

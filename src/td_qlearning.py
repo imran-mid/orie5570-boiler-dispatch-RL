@@ -11,6 +11,7 @@ import matplotlib.pyplot as plt
 from collections import defaultdict
 import pickle
 import time
+from pathlib import Path
 from boiler_env import BoilerComplaintEnv
 
 
@@ -22,16 +23,19 @@ class TabularQLearning:
     """
 
     def __init__(self, n_actions=5, alpha=0.1, gamma=0.99,
-                 epsilon_start=1.0, epsilon_end=0.05, epsilon_decay=0.995):
+                 epsilon_start=1.0, epsilon_end=0.05, epsilon_decay=0.995,
+                 lambda_=0.7):
         self.n_actions = n_actions
         self.alpha = alpha          # learning rate
         self.gamma = gamma          # discount factor
+        self.lambda_ = lambda_      # eligibility trace decay
         self.epsilon = epsilon_start
         self.epsilon_end = epsilon_end
         self.epsilon_decay = epsilon_decay
 
         # Q-table: defaultdict so new states auto-initialize to zeros
         self.q_table = defaultdict(lambda: np.zeros(n_actions))
+        self.eligibility = defaultdict(lambda: np.zeros(n_actions))
 
         # Tracking
         self.episode_rewards = []
@@ -51,7 +55,7 @@ class TabularQLearning:
             return np.random.choice(best_actions)
 
     def update(self, state, action, reward, next_state, done):
-        """TD update: Q(s,a) ← Q(s,a) + α [R + γ max Q(s',a') - Q(s,a)]"""
+        """Q(λ) update with eligibility traces."""
         current_q = self.q_table[state][action]
 
         if done:
@@ -59,7 +63,15 @@ class TabularQLearning:
         else:
             target = reward + self.gamma * np.max(self.q_table[next_state])
 
-        self.q_table[state][action] += self.alpha * (target - current_q)
+        td_error = target - current_q
+        self.eligibility[state][action] += 1.0
+
+        # Apply the TD error to all active traces, then decay traces.
+        for s in list(self.eligibility.keys()):
+            self.q_table[s] += self.alpha * td_error * self.eligibility[s]
+            self.eligibility[s] *= self.gamma * self.lambda_
+            if np.max(np.abs(self.eligibility[s])) < 1e-5:
+                del self.eligibility[s]
 
     def decay_epsilon(self):
         """Decay exploration rate."""
@@ -71,7 +83,7 @@ class TabularQLearning:
         print(f"TABULAR Q-LEARNING TRAINING")
         print(f"{'='*60}")
         print(f"Episodes: {n_episodes}")
-        print(f"α={self.alpha}, γ={self.gamma}, ε={self.epsilon}→{self.epsilon_end}")
+        print(f"α={self.alpha}, γ={self.gamma}, λ={self.lambda_}, ε={self.epsilon}→{self.epsilon_end}")
         print(f"{'='*60}\n")
 
         start_time = time.time()
@@ -79,6 +91,7 @@ class TabularQLearning:
         for episode in range(n_episodes):
             obs, _ = env.reset()
             state = env.get_discretized_state(obs)
+            self.eligibility.clear()
 
             episode_reward = 0
             steps = 0
@@ -194,14 +207,16 @@ class TabularQLearning:
 
         # Reward curve with smoothing
         rewards = self.episode_rewards
-        window = min(20, len(rewards) // 5)
-        if window > 0:
+        window = min(20, max(1, len(rewards) // 5))
+        if window > 1:
             smoothed = np.convolve(rewards, np.ones(window)/window, mode='valid')
+            x = range(window - 1, len(rewards))
         else:
             smoothed = rewards
+            x = range(len(rewards))
 
         axes[0, 0].plot(rewards, alpha=0.3, color='steelblue', label='Raw')
-        axes[0, 0].plot(range(window-1, len(rewards)), smoothed, color='red',
+        axes[0, 0].plot(x, smoothed, color='red',
                         linewidth=2, label=f'Smoothed ({window}-ep)')
         axes[0, 0].set_title('Episode Reward', fontweight='bold')
         axes[0, 0].set_xlabel('Episode')
@@ -275,19 +290,23 @@ def evaluate_random_agent(env, n_episodes=20):
 # Main
 # ====================================================================
 if __name__ == "__main__":
-    CSV_PATH = "311_Service_Requests_from_2020_to_Present_20260303.csv"
+    csv_name = "311_Service_Requests_from_2020_to_Present_20260303.csv"
+    CSV_PATH = Path(csv_name)
+    if not CSV_PATH.exists():
+        CSV_PATH = Path(__file__).resolve().parents[1] / "data" / csv_name
 
     # --- Train ---
-    train_env = BoilerComplaintEnv(CSV_PATH, train_end_date="2024-12-31", mode="train")
+    train_env = BoilerComplaintEnv(str(CSV_PATH), train_end_date="2024-12-31", mode="train")
     agent = TabularQLearning(
         n_actions=5,
-        alpha=0.1,
+        alpha=0.08,
         gamma=0.99,
         epsilon_start=1.0,
         epsilon_end=0.05,
-        epsilon_decay=0.99
+        epsilon_decay=0.995,
+        lambda_=0.7
     )
-    agent.train(train_env, n_episodes=150)
+    agent.train(train_env, n_episodes=220)
     agent.plot_training(save_path="td_training_curves.png")
     agent.get_policy_summary()
 
@@ -312,7 +331,7 @@ if __name__ == "__main__":
 
     # --- Backtest on 2025+ data ---
     print("\n\n--- BACKTEST ON 2025+ DATA ---")
-    test_env = BoilerComplaintEnv(CSV_PATH, train_end_date="2024-12-31", mode="test")
+    test_env = BoilerComplaintEnv(str(CSV_PATH), train_end_date="2024-12-31", mode="test")
     backtest_rewards, backtest_actions = agent.evaluate(test_env, n_episodes=20)
     random_backtest = evaluate_random_agent(test_env, n_episodes=20)
     print(f"\nBacktest Q-Learning: {np.mean(backtest_rewards):.1f} ± {np.std(backtest_rewards):.1f}")

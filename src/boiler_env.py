@@ -125,7 +125,7 @@ class BoilerComplaintEnv(gym.Env):
     def _build_arrival_model(self):
         """Build empirical arrival rate distributions from historical data."""
         # Hourly arrival counts by (month, hour, dow)
-        self.df['date_hour'] = self.df['Created Date'].dt.floor('H')
+        self.df['date_hour'] = self.df['Created Date'].dt.floor('h')
 
         hourly = self.df.groupby('date_hour').agg(
             count=('Unique Key', 'size'),
@@ -171,7 +171,7 @@ class BoilerComplaintEnv(gym.Env):
 
         # Start at beginning of data period
         if len(self.df) > 0:
-            self.start_date = self.df['Created Date'].min().floor('H')
+            self.start_date = self.df['Created Date'].min().floor('h')
         else:
             self.start_date = pd.Timestamp("2020-01-01")
 
@@ -343,17 +343,21 @@ class BoilerComplaintEnv(gym.Env):
 
         return obs, reward, terminated, truncated, info
 
-    def get_discretized_state(self, obs, n_bins=5):
+    @staticmethod
+    def _bucketize(value, upper_bounds):
+        """Return bin index for value using inclusive upper bounds."""
+        for idx, bound in enumerate(upper_bounds):
+            if value <= bound:
+                return idx
+        return len(upper_bounds)
+
+    def get_discretized_state(self, obs):
         """
         Discretize continuous observation for tabular TD learning.
         Returns a hashable tuple suitable as a dictionary key.
 
-        Bins:
-        - n_open: [0, 5, 15, 30, 60, inf]
-        - n_new: [0, 1, 3, 5, inf]
-        - n_recurrent: [0, 2, 5, 10, inf]
-        - rolling_24h: [0, 5, 15, 30, inf]
-        - month: as-is (1-12)
+        Refined bins preserve backlog gradients that were previously lost
+        with very coarse bucketing.
         - hour: binned to [night, morning, afternoon, evening]
         - dow: weekday(0) vs weekend(1)
         - borough: as-is (0-4)
@@ -367,47 +371,15 @@ class BoilerComplaintEnv(gym.Env):
         dow = int(obs[6])
         borough = int(obs[7])
 
-        # Discretize open complaints
-        if n_open <= 5:
-            open_bin = 0
-        elif n_open <= 15:
-            open_bin = 1
-        elif n_open <= 30:
-            open_bin = 2
-        elif n_open <= 60:
-            open_bin = 3
-        else:
-            open_bin = 4
-
-        # Discretize new complaints
-        if n_new == 0:
-            new_bin = 0
-        elif n_new <= 2:
-            new_bin = 1
-        elif n_new <= 5:
-            new_bin = 2
-        else:
-            new_bin = 3
-
-        # Discretize recurrent
-        if n_recurrent <= 2:
-            rec_bin = 0
-        elif n_recurrent <= 5:
-            rec_bin = 1
-        elif n_recurrent <= 10:
-            rec_bin = 2
-        else:
-            rec_bin = 3
-
-        # Discretize rolling 24h
-        if rolling_24h <= 5:
-            roll_bin = 0
-        elif rolling_24h <= 15:
-            roll_bin = 1
-        elif rolling_24h <= 30:
-            roll_bin = 2
-        else:
-            roll_bin = 3
+        # Finer buckets for TD to better distinguish "moderate" vs "severe" backlog.
+        open_bin = self._bucketize(
+            n_open, [2, 5, 8, 12, 18, 26, 38, 55, 80, 120, 180, 260]
+        )
+        new_bin = self._bucketize(n_new, [0, 1, 2, 3, 4, 6, 8, 11, 15, 20])
+        rec_bin = self._bucketize(n_recurrent, [0, 1, 2, 3, 5, 7, 10, 14, 20, 30])
+        roll_bin = self._bucketize(
+            rolling_24h, [2, 5, 9, 14, 20, 28, 38, 52, 70, 95, 130, 170]
+        )
 
         # Season from month
         if month in [12, 1, 2]:
