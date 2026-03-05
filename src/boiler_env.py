@@ -15,6 +15,7 @@ from gymnasium import spaces
 import numpy as np
 import pandas as pd
 from collections import defaultdict
+from pathlib import Path
 
 
 class BoilerComplaintEnv(gym.Env):
@@ -42,23 +43,45 @@ class BoilerComplaintEnv(gym.Env):
         4: "Pre-emptive Outreach"
     }
 
-    def __init__(self, csv_path, train_end_date="2024-12-31", mode="train"):
+    def __init__(
+        self,
+        csv_path,
+        train_end_date="2024-12-31",
+        mode="train",
+        use_weather=False,
+        weather_path=None,
+        include_temp_forecast=False,
+    ):
         super().__init__()
 
         self.mode = mode
+        self.use_weather = use_weather
+        self.include_temp_forecast = include_temp_forecast
+        self.weather_path = Path(weather_path).expanduser().resolve() if weather_path else None
         self._load_and_preprocess(csv_path, train_end_date)
+        if self.use_weather:
+            self._load_weather_data()
         self._build_arrival_model()
         self._build_resolution_model()
 
         # Action space: 5 discrete actions
         self.action_space = spaces.Discrete(5)
 
-        # Observation space: 8 features (continuous for DQN compatibility)
-        # [n_open, n_new, n_recurrent, rolling_24h, month, hour, dow, borough_idx]
+        # Observation space: base 8 features + optional weather features.
+        # Base: [n_open, n_new, n_recurrent, rolling_24h, month, hour, dow, borough_idx]
+        low = [0, 0, 0, 0, 1, 0, 0, 0]
+        high = [500, 50, 100, 200, 12, 23, 6, 4]
+        if self.use_weather:
+            low.append(-30.0)   # current temp C
+            high.append(45.0)
+            if self.include_temp_forecast:
+                low.extend([-30.0, -30.0])  # next24h mean, next48h mean
+                high.extend([45.0, 45.0])
+
         self.observation_space = spaces.Box(
-            low=np.array([0, 0, 0, 0, 1, 0, 0, 0], dtype=np.float32),
-            high=np.array([500, 50, 100, 200, 12, 23, 6, 4], dtype=np.float32),
-            dtype=np.float32
+            low=np.array(low, dtype=np.float32),
+            high=np.array(high, dtype=np.float32),
+            dtype=np.float32,
         )
 
         # Environment parameters — TUNED v2
@@ -121,6 +144,42 @@ class BoilerComplaintEnv(gym.Env):
 
         print(f"[BoilerEnv] Loaded {len(self.df)} complaints ({self.mode} set)")
         print(f"[BoilerEnv] Date range: {self.df['Created Date'].min()} → {self.df['Created Date'].max()}")
+
+    def _load_weather_data(self):
+        """Load hourly weather features aligned to local hourly timestamps."""
+        if not self.weather_path or not self.weather_path.exists():
+            raise FileNotFoundError(
+                f"Weather enabled but weather file missing: {self.weather_path}"
+            )
+
+        weather = pd.read_csv(self.weather_path, parse_dates=["time"])
+        weather["time"] = weather["time"].dt.floor("h")
+
+        weather_cols = ["temperature_c"]
+        if self.include_temp_forecast:
+            weather_cols.extend(["temp_next_24h_mean_c", "temp_next_48h_mean_c"])
+
+        missing = [c for c in weather_cols if c not in weather.columns]
+        if missing:
+            raise ValueError(
+                f"Weather file missing required columns {missing}: {self.weather_path}"
+            )
+
+        self.weather_cols = weather_cols
+        self.weather_lookup = weather.set_index("time")[weather_cols].to_dict("index")
+        self.weather_global_mean = {
+            c: float(weather[c].mean()) for c in weather_cols
+        }
+        self.weather_month_hour_mean = (
+            weather.assign(month=weather["time"].dt.month, hour=weather["time"].dt.hour)
+            .groupby(["month", "hour"])[weather_cols]
+            .mean()
+            .to_dict("index")
+        )
+        print(
+            f"[BoilerEnv] Loaded weather rows: {len(weather):,} "
+            f"from {weather['time'].min()} to {weather['time'].max()}"
+        )
 
     def _build_arrival_model(self):
         """Build empirical arrival rate distributions from historical data."""
@@ -215,7 +274,7 @@ class BoilerComplaintEnv(gym.Env):
 
         self.n_open += n_new
 
-        obs = np.array([
+        obs_values = [
             min(self.n_open, 500),
             min(n_new, 50),
             min(self.n_recurrent, 100),
@@ -224,10 +283,22 @@ class BoilerComplaintEnv(gym.Env):
             hour,
             dow,
             borough_idx
-        ], dtype=np.float32)
+        ]
+
+        if self.use_weather:
+            weather_vals = self._get_weather_features(self.current_time.floor("h"), month, hour)
+            obs_values.extend(weather_vals)
+
+        obs = np.array(obs_values, dtype=np.float32)
 
         self._current_new = n_new
         return obs
+
+    def _get_weather_features(self, ts_hour, month, hour):
+        data = self.weather_lookup.get(ts_hour)
+        if data is None:
+            data = self.weather_month_hour_mean.get((month, hour), self.weather_global_mean)
+        return [float(data[col]) for col in self.weather_cols]
 
     def _sample_arrivals(self, month, hour):
         """Sample number of new complaints from empirical distribution."""
@@ -404,7 +475,23 @@ class BoilerComplaintEnv(gym.Env):
         # Weekend flag
         is_weekend = 1 if dow >= 5 else 0
 
-        return (open_bin, new_bin, rec_bin, roll_bin, season, hour_bin, is_weekend, borough)
+        state = [open_bin, new_bin, rec_bin, roll_bin, season, hour_bin, is_weekend, borough]
+
+        # Optional weather bins.
+        if len(obs) >= 9:
+            temp_now = obs[8]
+            temp_now_bin = self._bucketize(temp_now, [-10, -5, 0, 5, 10, 15, 20, 25, 30])
+            state.append(temp_now_bin)
+        if len(obs) >= 10:
+            temp_next24 = obs[9]
+            temp_next24_bin = self._bucketize(temp_next24, [-10, -5, 0, 5, 10, 15, 20, 25, 30])
+            state.append(temp_next24_bin)
+        if len(obs) >= 11:
+            temp_next48 = obs[10]
+            temp_next48_bin = self._bucketize(temp_next48, [-10, -5, 0, 5, 10, 15, 20, 25, 30])
+            state.append(temp_next48_bin)
+
+        return tuple(state)
 
     def render(self):
         print(f"Step {self.current_step} | {self.current_time} | "

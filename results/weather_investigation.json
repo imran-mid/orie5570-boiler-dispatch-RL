@@ -1,0 +1,57 @@
+{
+  "weather_data_agent": {
+    "complaint_min": "2020-01-01 01:00:00",
+    "complaint_max": "2026-03-01 19:00:00",
+    "weather_min": "2020-01-01 00:00:00",
+    "weather_max": "2026-03-03 23:00:00",
+    "weather_rows": 54096,
+    "weather_rows_in_range": 54043,
+    "missing_columns": [],
+    "missing_temp_values_in_range": 0,
+    "coverage_ok": true
+  },
+  "env_feature_agent": {
+    "obs_dim": 11,
+    "expected_min_dim": 11,
+    "initial_obs_nan": false,
+    "weather_nan_count": 0,
+    "sampled_steps": 72,
+    "weather_feature_means": [
+      3.939,
+      4.875,
+      5.431
+    ]
+  },
+  "results_audit_agent": {
+    "random_backtest": {
+      "baseline": -933.6444673753988,
+      "weather": -928.6172074510165,
+      "delta": 5.027259924382292
+    },
+    "td_backtest": {
+      "baseline": -1212.5797259684184,
+      "weather": -1426.0735502916016,
+      "delta": -213.49382432318316
+    },
+    "dqn_backtest": {
+      "baseline": -9245.756333355941,
+      "weather": 1460.8614625824127,
+      "delta": 10706.617795938353
+    },
+    "td_vs_random_pct": {
+      "baseline": -29.87596117579366,
+      "weather": -53.56958053858003,
+      "delta": -23.693619362786368
+    },
+    "dqn_vs_random_pct": {
+      "baseline": -890.2866301288128,
+      "weather": 257.31578640378274,
+      "delta": 1147.6024165325955
+    },
+    "weather_helped_dqn": true,
+    "weather_helped_td": false
+  },
+  "baseline_results_file": "/Users/imran/repos/rl-orie5570/results/results_baseline_no_weather.json",
+  "weather_results_file": "/Users/imran/repos/rl-orie5570/results/results_weather_features.json",
+  "comparison_plot": "/Users/imran/repos/rl-orie5570/results/weather_investigation_backtest.png"
+}

@@ -407,7 +407,7 @@ if __name__ == "__main__":
     train_env = BoilerComplaintEnv(CSV_PATH, train_end_date="2024-12-31", mode="train")
 
     agent = DQNAgent(
-        state_dim=8,
+        state_dim=train_env.observation_space.shape[0],
         n_actions=5,
         hidden_dim=128,
         lr=5e-4,

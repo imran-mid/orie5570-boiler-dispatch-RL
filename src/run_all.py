@@ -33,6 +33,13 @@ MODELS_DIR = ROOT_DIR / "models"
 CSV_NAME = "311_Service_Requests_from_2020_to_Present_20260303.csv"
 
 
+def with_tag(filename, result_tag=None):
+    if not result_tag:
+        return filename
+    p = Path(filename)
+    return f"{p.stem}_{result_tag}{p.suffix}"
+
+
 def set_global_seed(seed):
     np.random.seed(seed)
     random.seed(seed)
@@ -101,6 +108,10 @@ def run_experiment(
     eval_episodes=30,
     seed=None,
     csv_path=None,
+    use_weather=False,
+    weather_path=None,
+    include_temp_forecast=False,
+    result_tag=None,
 ):
     RESULTS_DIR.mkdir(parents=True, exist_ok=True)
     MODELS_DIR.mkdir(parents=True, exist_ok=True)
@@ -120,6 +131,9 @@ def run_experiment(
             "td_episodes": td_episodes,
             "dqn_episodes": dqn_episodes,
             "eval_episodes": eval_episodes,
+            "use_weather": use_weather,
+            "weather_path": str(weather_path) if weather_path else None,
+            "include_temp_forecast": include_temp_forecast,
             "td_config": {
                 "alpha": 0.08,
                 "gamma": 0.99,
@@ -151,7 +165,14 @@ def run_experiment(
     print("PHASE 1: TABULAR Q-LEARNING (TD)")
     print("=" * 70)
 
-    train_env = BoilerComplaintEnv(str(csv_path), train_end_date="2024-12-31", mode="train")
+    train_env = BoilerComplaintEnv(
+        str(csv_path),
+        train_end_date="2024-12-31",
+        mode="train",
+        use_weather=use_weather,
+        weather_path=weather_path,
+        include_temp_forecast=include_temp_forecast,
+    )
     td_agent = TabularQLearning(
         n_actions=5,
         alpha=0.08,
@@ -162,20 +183,27 @@ def run_experiment(
         lambda_=0.7,
     )
     td_agent.train(train_env, n_episodes=td_episodes)
-    td_plot_path = RESULTS_DIR / "td_training_curves.png"
+    td_plot_path = RESULTS_DIR / with_tag("td_training_curves.png", result_tag)
     td_agent.plot_training(save_path=str(td_plot_path))
     td_agent.get_policy_summary()
 
     td_eval_rewards, td_eval_actions = td_agent.evaluate(train_env, n_episodes=eval_episodes)
     random_rewards = evaluate_random_agent(train_env, n_episodes=eval_episodes)
 
-    test_env = BoilerComplaintEnv(str(csv_path), train_end_date="2024-12-31", mode="test")
+    test_env = BoilerComplaintEnv(
+        str(csv_path),
+        train_end_date="2024-12-31",
+        mode="test",
+        use_weather=use_weather,
+        weather_path=weather_path,
+        include_temp_forecast=include_temp_forecast,
+    )
     td_backtest_rewards, td_backtest_actions = td_agent.evaluate(
         test_env, n_episodes=eval_episodes
     )
     random_backtest = evaluate_random_agent(test_env, n_episodes=eval_episodes)
 
-    td_model_path = MODELS_DIR / "q_table.pkl"
+    td_model_path = MODELS_DIR / with_tag("q_table.pkl", result_tag)
     td_agent.save(str(td_model_path))
 
     results["td"] = {
@@ -204,9 +232,16 @@ def run_experiment(
     print("PHASE 2: DQN WITH PRIORITY REPLAY")
     print("=" * 70)
 
-    train_env2 = BoilerComplaintEnv(str(csv_path), train_end_date="2024-12-31", mode="train")
+    train_env2 = BoilerComplaintEnv(
+        str(csv_path),
+        train_end_date="2024-12-31",
+        mode="train",
+        use_weather=use_weather,
+        weather_path=weather_path,
+        include_temp_forecast=include_temp_forecast,
+    )
     dqn_agent = DQNAgent(
-        state_dim=8,
+        state_dim=train_env2.observation_space.shape[0],
         n_actions=5,
         hidden_dim=128,
         lr=5e-4,
@@ -220,16 +255,23 @@ def run_experiment(
         use_priority=True,
     )
     dqn_agent.train(train_env2, n_episodes=dqn_episodes, update_every=4)
-    dqn_plot_path = RESULTS_DIR / "dqn_training_curves.png"
+    dqn_plot_path = RESULTS_DIR / with_tag("dqn_training_curves.png", result_tag)
     dqn_agent.plot_training(save_path=str(dqn_plot_path))
 
     dqn_eval_rewards, dqn_eval_actions = dqn_agent.evaluate(train_env2, n_episodes=eval_episodes)
-    test_env2 = BoilerComplaintEnv(str(csv_path), train_end_date="2024-12-31", mode="test")
+    test_env2 = BoilerComplaintEnv(
+        str(csv_path),
+        train_end_date="2024-12-31",
+        mode="test",
+        use_weather=use_weather,
+        weather_path=weather_path,
+        include_temp_forecast=include_temp_forecast,
+    )
     dqn_backtest_rewards, dqn_backtest_actions = dqn_agent.evaluate(
         test_env2, n_episodes=eval_episodes
     )
 
-    dqn_model_path = MODELS_DIR / "dqn_model.pt"
+    dqn_model_path = MODELS_DIR / with_tag("dqn_model.pt", result_tag)
     dqn_agent.save(str(dqn_model_path))
 
     results["dqn"] = {
@@ -323,7 +365,7 @@ def run_experiment(
     axes[1].grid(True, alpha=0.3, axis="y")
 
     plt.tight_layout()
-    comparison_training_path = RESULTS_DIR / "comparison_training.png"
+    comparison_training_path = RESULTS_DIR / with_tag("comparison_training.png", result_tag)
     plt.savefig(comparison_training_path, dpi=150, bbox_inches="tight")
     print(f"Saved {comparison_training_path}")
 
@@ -379,7 +421,7 @@ def run_experiment(
     axes[1].grid(True, alpha=0.3, axis="y")
 
     plt.tight_layout()
-    comparison_backtest_path = RESULTS_DIR / "comparison_backtest.png"
+    comparison_backtest_path = RESULTS_DIR / with_tag("comparison_backtest.png", result_tag)
     plt.savefig(comparison_backtest_path, dpi=150, bbox_inches="tight")
     print(f"Saved {comparison_backtest_path}")
 
@@ -422,7 +464,7 @@ def run_experiment(
     print(f"\nTD improvement over random (backtest): {td_improve:+.1f}%")
     print(f"DQN improvement over random (backtest): {dqn_improve:+.1f}%")
 
-    results_json_path = RESULTS_DIR / "results.json"
+    results_json_path = RESULTS_DIR / with_tag("results.json", result_tag)
     save_results(results, results_json_path)
     print(f"\nSaved {results_json_path}")
 
@@ -436,6 +478,10 @@ if __name__ == "__main__":
     parser.add_argument("--eval-episodes", type=int, default=30)
     parser.add_argument("--seed", type=int, default=None)
     parser.add_argument("--csv-path", type=str, default=None)
+    parser.add_argument("--use-weather", action="store_true")
+    parser.add_argument("--weather-path", type=str, default=None)
+    parser.add_argument("--include-temp-forecast", action="store_true")
+    parser.add_argument("--result-tag", type=str, default=None)
     args = parser.parse_args()
 
     run_experiment(
@@ -444,4 +490,8 @@ if __name__ == "__main__":
         eval_episodes=args.eval_episodes,
         seed=args.seed,
         csv_path=args.csv_path,
+        use_weather=args.use_weather,
+        weather_path=args.weather_path,
+        include_temp_forecast=args.include_temp_forecast,
+        result_tag=args.result_tag,
     )

@@ -36,6 +36,17 @@ Download the dataset from [NYC Open Data — 311 Service Requests](https://data.
 python src/run_all.py
 ```
 
+**Run weather feature investigation (baseline vs weather-enriched state):**
+```bash
+python src/run_weather_investigation.py
+```
+
+This pulls/uses hourly NYC weather data from Open-Meteo and writes:
+- `results/results_baseline_no_weather.json`
+- `results/results_weather_features.json`
+- `results/weather_investigation.json`
+- `results/weather_investigation_backtest.png`
+
 **Run individual components:**
 ```bash
 # EDA notebook
@@ -68,6 +79,7 @@ python src/dqn_agent.py
 ## MDP Formulation
 
 - **State:** (n_open, n_new, n_recurrent, rolling_24h, month, hour, dow, borough)
+- **Weather extension (investigation):** + current temperature, + next-24h mean temp proxy, + next-48h mean temp proxy
 - **Actions:** Dispatch, Schedule, Refer, Close, Pre-emptive Outreach
 - **Reward:** +10 per resolution, +3 fast-resolution bonus, −cost per complaint processed, −log backlog penalty (×2 in winter), −2 per recurrence
 - **Timestep:** 1 hour

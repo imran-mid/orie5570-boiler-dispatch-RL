@@ -1,0 +1,29 @@
+{
+  "random_backtest": {
+    "baseline": -933.6444673753988,
+    "weather": -928.6172074510165,
+    "delta": 5.027259924382292
+  },
+  "td_backtest": {
+    "baseline": -1212.5797259684184,
+    "weather": -1426.0735502916016,
+    "delta": -213.49382432318316
+  },
+  "dqn_backtest": {
+    "baseline": -9245.756333355941,
+    "weather": 1460.8614625824127,
+    "delta": 10706.617795938353
+  },
+  "td_vs_random_pct": {
+    "baseline": -29.87596117579366,
+    "weather": -53.56958053858003,
+    "delta": -23.693619362786368
+  },
+  "dqn_vs_random_pct": {
+    "baseline": -890.2866301288128,
+    "weather": 257.31578640378274,
+    "delta": 1147.6024165325955
+  },
+  "weather_helped_dqn": true,
+  "weather_helped_td": false
+}
