@@ -123,12 +123,11 @@ const doc = new Document({
   footer: new Footer({
     children: [
       new Paragraph({
+        alignment: AlignmentType.CENTER,
         children: [
-          new TextRun({
-            children: ["Page ", PageNumber]
-          })
-        ],
-        alignment: AlignmentType.CENTER
+          new TextRun({ text: "Page ", size: 18 }),
+          new TextRun({ children: [PageNumber.CURRENT], size: 18 }),
+        ]
       })
     ]
   }),
@@ -629,16 +628,16 @@ const doc = new Document({
       new Paragraph({ spacing: { after: 160 }, children: [
         new TextRun("We sourced hourly NYC temperature data from the Open-Meteo Archive API for January 2020 through March 2026 (54,096 hourly records). Three weather features were added to the environment state vector, extending it from 8 to 11 dimensions:")
       ]}),
-      new Paragraph({ numbering: { reference: "numbers", level: 0 }, spacing: { after: 80 }, children: [
-        new TextRun({ text: "Current temperature (\u00B0C): ", bold: true }),
+      new Paragraph({ spacing: { after: 80 }, children: [
+        new TextRun({ text: "1. Current temperature (\u00B0C): ", bold: true }),
         new TextRun("The actual hourly temperature at the time of the decision step, replacing month as the temperature signal.")
       ]}),
-      new Paragraph({ numbering: { reference: "numbers", level: 0 }, spacing: { after: 80 }, children: [
-        new TextRun({ text: "Next-24h mean temperature proxy (\u00B0C): ", bold: true }),
+      new Paragraph({ spacing: { after: 80 }, children: [
+        new TextRun({ text: "2. Next-24h mean temperature proxy (\u00B0C): ", bold: true }),
         new TextRun("Average of realised temperatures over the following 24 hours, serving as an oracle upper bound for short-horizon forecast quality.")
       ]}),
-      new Paragraph({ numbering: { reference: "numbers", level: 0 }, spacing: { after: 160 }, children: [
-        new TextRun({ text: "Next-48h mean temperature proxy (\u00B0C): ", bold: true }),
+      new Paragraph({ spacing: { after: 160 }, children: [
+        new TextRun({ text: "3. Next-48h mean temperature proxy (\u00B0C): ", bold: true }),
         new TextRun("Average of realised temperatures over the following 48 hours. Together these two proxy features simulate what a DOB manager would know from a weather forecast\u2014enabling the agent to pre-position resources before a cold snap arrives.")
       ]}),
       new Paragraph({ spacing: { after: 160 }, children: [
