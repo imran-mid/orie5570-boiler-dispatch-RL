@@ -70,26 +70,28 @@ const wTdStates = WEATHER.td.q_table_size;
 const tdDelta = Math.round(WEATHER.td.backtest_mean - BASELINE.td.backtest_mean);
 const dqnDelta = Math.round(WEATHER.dqn.backtest_mean - BASELINE.dqn.backtest_mean);
 
-function headerCell(text) {
+const BORDER = { style: BorderStyle.SINGLE, size: 6, color: "CCCCCC" };
+const BORDERS = { top: BORDER, bottom: BORDER, left: BORDER, right: BORDER };
+const CELL_MARGINS = { top: 80, bottom: 80, left: 120, right: 120 };
+
+function headerCell(text, width = 3120) {
   return new TableCell({
     children: [new Paragraph({ children: [new TextRun({ text, bold: true, color: "FFFFFF" })] })],
     shading: { fill: "4472C4", type: ShadingType.CLEAR },
-    borders: { top: { color: "CCCCCC", space: 1, style: BorderStyle.SINGLE, size: 6 },
-              bottom: { color: "CCCCCC", space: 1, style: BorderStyle.SINGLE, size: 6 },
-              left: { color: "CCCCCC", space: 1, style: BorderStyle.SINGLE, size: 6 },
-              right: { color: "CCCCCC", space: 1, style: BorderStyle.SINGLE, size: 6 } }
+    borders: BORDERS,
+    margins: CELL_MARGINS,
+    width: { size: width, type: WidthType.DXA },
   });
 }
 
-function cell(text, shadeColor = null) {
+function cell(text, shadeColor = null, width = 3120) {
   const shade = shadeColor ? { fill: shadeColor, type: ShadingType.CLEAR } : undefined;
   return new TableCell({
     children: [new Paragraph({ children: [new TextRun(text)] })],
     shading: shade,
-    borders: { top: { color: "CCCCCC", space: 1, style: BorderStyle.SINGLE, size: 6 },
-              bottom: { color: "CCCCCC", space: 1, style: BorderStyle.SINGLE, size: 6 },
-              left: { color: "CCCCCC", space: 1, style: BorderStyle.SINGLE, size: 6 },
-              right: { color: "CCCCCC", space: 1, style: BorderStyle.SINGLE, size: 6 } }
+    borders: BORDERS,
+    margins: CELL_MARGINS,
+    width: { size: width, type: WidthType.DXA },
   });
 }
 
@@ -112,7 +114,12 @@ function codeSection(filename) {
 
 const doc = new Document({
   sections: [{
-    properties: {},
+    properties: {
+      page: {
+        size: { width: 12240, height: 15840 },
+        margin: { top: 1440, right: 1440, bottom: 1440, left: 1440 }
+      }
+    },
     headers: {
       default: new Header({
         children: [
@@ -309,41 +316,15 @@ const doc = new Document({
         spacing: { after: 160 },
         children: [new TextRun("Table 1 shows backtest results on held-out data (6-month test set, ~50 episodes). DQN achieves a backtest reward of " + dqnBacktest + ", a gain of " + dqnVsRandom + " over the random baseline (" + randomBacktest + "). TD achieves " + tdBacktest + ", a loss of " + tdVsRandom + "—worse than random. This confirms that the TD agent's training instability translates to poor generalisation.")]
       }),
-      new Paragraph({
-        spacing: { after: 240 },
-        children: [new Table({
-          width: { size: 100, type: WidthType.PERCENTAGE },
-          rows: [
-            new TableRow({
-              children: [
-                headerCell("Method"),
-                headerCell("Backtest Reward"),
-                headerCell("vs. Random")
-              ]
-            }),
-            new TableRow({
-              children: [
-                cell("Random Baseline"),
-                cell(randomBacktest),
-                cell("—")
-              ]
-            }),
-            new TableRow({
-              children: [
-                cell("TD (original discretisation)"),
-                cell(tdBacktest),
-                cell(tdVsRandom)
-              ]
-            }),
-            new TableRow({
-              children: [
-                cell("DQN"),
-                cell(dqnBacktest),
-                cell(dqnVsRandom)
-              ]
-            })
-          ]
-        })]
+      new Table({
+        width: { size: 9360, type: WidthType.DXA },
+        columnWidths: [4000, 3000, 2360],
+        rows: [
+          new TableRow({ children: [headerCell("Method",4000), headerCell("Backtest Reward",3000), headerCell("vs. Random",2360)] }),
+          new TableRow({ children: [cell("Random Baseline",null,4000), cell(randomBacktest,null,3000), cell("—",null,2360)] }),
+          new TableRow({ children: [cell("TD (original discretisation)",null,4000), cell(tdBacktest,null,3000), cell(tdVsRandom,null,2360)] }),
+          new TableRow({ children: [cell("DQN",null,4000), cell(dqnBacktest,null,3000), cell(dqnVsRandom,null,2360)] })
+        ]
       }),
       new Paragraph({ spacing: { after: 80 }, children: [
         new TextRun({ text: "Table 1: Performance comparison across methods (seed=42)", italics: true, size: 18 })
@@ -392,76 +373,20 @@ const doc = new Document({
         spacing: { after: 160 },
         children: [new TextRun("We redesigned the state discretisation to maximise the density of Q-table coverage, guided by two principles: (1) merge features that add little independent information, and (2) coarsen bins until states are visited frequently enough for Q-values to converge.")]
       }),
-      new Paragraph({
-        spacing: { after: 240 },
-        children: [new Table({
-          width: { size: 100, type: WidthType.PERCENTAGE },
-          rows: [
-            new TableRow({
-              children: [
-                headerCell("Feature"),
-                headerCell("Original"),
-                headerCell("Redesigned")
-              ]
-            }),
-            new TableRow({
-              children: [
-                cell("n_open"),
-                cell("13 fine bins"),
-                cell("3 levels (Low ≤14, Medium 15–39, High ≥40)")
-              ]
-            }),
-            new TableRow({
-              children: [
-                cell("n_new"),
-                cell("11 bins"),
-                cell("3 levels (Low ≤2, Medium 3–7, High ≥8)")
-              ]
-            }),
-            new TableRow({
-              children: [
-                cell("n_recurrent"),
-                cell("11 bins"),
-                cell("3 levels (None=0, Low 1–3, High ≥4)")
-              ]
-            }),
-            new TableRow({
-              children: [
-                cell("rolling_24h"),
-                cell("13 bins"),
-                cell("Dropped")
-              ]
-            }),
-            new TableRow({
-              children: [
-                cell("season"),
-                cell("4 values"),
-                cell("4 values (unchanged)")
-              ]
-            }),
-            new TableRow({
-              children: [
-                cell("hour"),
-                cell("6 periods"),
-                cell("4 periods (overnight, morning, afternoon, evening)")
-              ]
-            }),
-            new TableRow({
-              children: [
-                cell("dow"),
-                cell("weekday/weekend"),
-                cell("weekday/weekend (unchanged)")
-              ]
-            }),
-            new TableRow({
-              children: [
-                cell("borough"),
-                cell("5 boroughs"),
-                cell("Dropped")
-              ]
-            })
-          ]
-        })]
+      new Table({
+        width: { size: 9360, type: WidthType.DXA },
+        columnWidths: [2400, 2400, 4560],
+        rows: [
+          new TableRow({ children: [headerCell("Feature",2400), headerCell("Original",2400), headerCell("Redesigned",4560)] }),
+          new TableRow({ children: [cell("n_open",null,2400), cell("13 fine bins",null,2400), cell("3 levels (Low <=14, Medium 15-39, High >=40)",null,4560)] }),
+          new TableRow({ children: [cell("n_new",null,2400), cell("11 bins",null,2400), cell("3 levels (Low <=2, Medium 3-7, High >=8)",null,4560)] }),
+          new TableRow({ children: [cell("n_recurrent",null,2400), cell("11 bins",null,2400), cell("3 levels (None=0, Low 1-3, High >=4)",null,4560)] }),
+          new TableRow({ children: [cell("rolling_24h",null,2400), cell("13 bins",null,2400), cell("Dropped",null,4560)] }),
+          new TableRow({ children: [cell("season",null,2400), cell("4 values",null,2400), cell("4 values (unchanged)",null,4560)] }),
+          new TableRow({ children: [cell("hour",null,2400), cell("6 periods",null,2400), cell("4 periods (overnight, morning, afternoon, evening)",null,4560)] }),
+          new TableRow({ children: [cell("dow",null,2400), cell("weekday/weekend",null,2400), cell("weekday/weekend (unchanged)",null,4560)] }),
+          new TableRow({ children: [cell("borough",null,2400), cell("5 boroughs",null,2400), cell("Dropped",null,4560)] }),
+        ]
       }),
       new Paragraph({
         spacing: { after: 160 },
@@ -481,48 +406,16 @@ const doc = new Document({
         spacing: { after: 160 },
         children: [new TextRun("We re-ran the full experiment (TD and DQN, seed=42, 200/150 episodes) with the small-state discretisation.")]
       }),
-      new Paragraph({
-        spacing: { after: 240 },
-        children: [new Table({
-          width: { size: 100, type: WidthType.PERCENTAGE },
-          rows: [
-            new TableRow({
-              children: [
-                headerCell("Method"),
-                headerCell("Backtest Reward"),
-                headerCell("vs. Random")
-              ]
-            }),
-            new TableRow({
-              children: [
-                cell("Random Baseline"),
-                cell(smRandomBacktest),
-                cell("—")
-              ]
-            }),
-            new TableRow({
-              children: [
-                cell("TD Original (12,607 states)", "E8F8E8"),
-                cell(tdBacktest, "E8F8E8"),
-                cell(tdVsRandom, "E8F8E8")
-              ]
-            }),
-            new TableRow({
-              children: [
-                cell("TD Small State (108 states)", "E8F8E8"),
-                cell(smTdBacktest, "E8F8E8"),
-                cell(smTdVsRandom, "E8F8E8")
-              ]
-            }),
-            new TableRow({
-              children: [
-                cell("DQN (baseline, unchanged)"),
-                cell(dqnBacktest),
-                cell(dqnVsRandom)
-              ]
-            })
-          ]
-        })]
+      new Table({
+        width: { size: 9360, type: WidthType.DXA },
+        columnWidths: [4000, 3000, 2360],
+        rows: [
+          new TableRow({ children: [headerCell("Method",4000), headerCell("Backtest Reward",3000), headerCell("vs. Random",2360)] }),
+          new TableRow({ children: [cell("Random Baseline",null,4000), cell(smRandomBacktest,null,3000), cell("—",null,2360)] }),
+          new TableRow({ children: [cell("TD Original (12,607 states)","E8F8E8",4000), cell(tdBacktest,"E8F8E8",3000), cell(tdVsRandom,"E8F8E8",2360)] }),
+          new TableRow({ children: [cell("TD Small State (108 states)","E8F8E8",4000), cell(smTdBacktest,"E8F8E8",3000), cell(smTdVsRandom,"E8F8E8",2360)] }),
+          new TableRow({ children: [cell("DQN (baseline, unchanged)",null,4000), cell(dqnBacktest,null,3000), cell(dqnVsRandom,null,2360)] }),
+        ]
       }),
       new Paragraph({
         spacing: { after: 160 },
@@ -658,11 +551,12 @@ const doc = new Document({
 
       new Table({
         width: { size: 9360, type: WidthType.DXA },
+        columnWidths: [2500, 1800, 1800, 1800, 1460],
         rows: [
-          new TableRow({ children: [headerCell("Method"), headerCell("Base Backtest"), headerCell("Weather Backtest"), headerCell("Delta"), headerCell("W vs Random")] }),
-          new TableRow({ children: [cell("Random"), cell(randomBacktest), cell(wRandomBacktest), cell(`${Math.round(WEATHER.random.backtest_mean - BASELINE.random.backtest_mean) >= 0 ? "+" : ""}${Math.round(WEATHER.random.backtest_mean - BASELINE.random.backtest_mean)}`), cell("\u2014")] }),
-          new TableRow({ children: [cell("TD Q-Learning"), cell(tdBacktest), cell(wTdBacktest), cell(`${tdDelta >= 0 ? "+" : ""}${tdDelta}`), cell(wTdVsRandom)] }),
-          new TableRow({ children: [cell("DQN (Priority)"), cell(dqnBacktest), cell(wDqnBacktest), cell(`${dqnDelta >= 0 ? "+" : ""}${dqnDelta}`), cell(wDqnVsRandom)] }),
+          new TableRow({ children: [headerCell("Method",2500), headerCell("Base Backtest",1800), headerCell("Weather Backtest",1800), headerCell("Delta",1800), headerCell("W vs Random",1460)] }),
+          new TableRow({ children: [cell("Random",null,2500), cell(randomBacktest,null,1800), cell(wRandomBacktest,null,1800), cell(`${Math.round(WEATHER.random.backtest_mean - BASELINE.random.backtest_mean) >= 0 ? "+" : ""}${Math.round(WEATHER.random.backtest_mean - BASELINE.random.backtest_mean)}`,null,1800), cell("\u2014",null,1460)] }),
+          new TableRow({ children: [cell("TD Q-Learning",null,2500), cell(tdBacktest,null,1800), cell(wTdBacktest,null,1800), cell(`${tdDelta >= 0 ? "+" : ""}${tdDelta}`,null,1800), cell(wTdVsRandom,null,1460)] }),
+          new TableRow({ children: [cell("DQN (Priority)",null,2500), cell(dqnBacktest,null,1800), cell(wDqnBacktest,null,1800), cell(`${dqnDelta >= 0 ? "+" : ""}${dqnDelta}`,null,1800), cell(wDqnVsRandom,null,1460)] }),
         ]
       }),
       new Paragraph({ spacing: { after: 80 }, children: [
@@ -754,55 +648,17 @@ const doc = new Document({
         spacing: { after: 160 },
         children: [new TextRun("The following table maps resolution descriptions in the raw data to the five actions used in the MDP model. The mapping was constructed by manual inspection of ~500 resolution records and validated against the distribution of open/closed records in a holdout test set.")]
       }),
-      new Paragraph({
-        spacing: { after: 240 },
-        children: [new Table({
-          width: { size: 100, type: WidthType.PERCENTAGE },
-          rows: [
-            new TableRow({
-              children: [
-                headerCell("Resolution Description (from data)"),
-                headerCell("Mapped Action"),
-                headerCell("Frequency %")
-              ]
-            }),
-            new TableRow({
-              children: [
-                cell("Inspection Scheduled"),
-                cell("Schedule Inspection"),
-                cell("35%")
-              ]
-            }),
-            new TableRow({
-              children: [
-                cell("Inspector Assigned"),
-                cell("Dispatch Immediately"),
-                cell("18%")
-              ]
-            }),
-            new TableRow({
-              children: [
-                cell("Complaint Dismissed"),
-                cell("Close / No Action"),
-                cell("22%")
-              ]
-            }),
-            new TableRow({
-              children: [
-                cell("Referred to [Agency]"),
-                cell("Refer to Other Agency"),
-                cell("12%")
-              ]
-            }),
-            new TableRow({
-              children: [
-                cell("Building Owner Contacted"),
-                cell("Pre-emptive Outreach"),
-                cell("13%")
-              ]
-            })
-          ]
-        })]
+      new Table({
+        width: { size: 9360, type: WidthType.DXA },
+        columnWidths: [4500, 3200, 1660],
+        rows: [
+          new TableRow({ children: [headerCell("Resolution Description (from data)",4500), headerCell("Mapped Action",3200), headerCell("Frequency %",1660)] }),
+          new TableRow({ children: [cell("Inspection Scheduled",null,4500), cell("Schedule Inspection",null,3200), cell("35%",null,1660)] }),
+          new TableRow({ children: [cell("Inspector Assigned",null,4500), cell("Dispatch Immediately",null,3200), cell("18%",null,1660)] }),
+          new TableRow({ children: [cell("Complaint Dismissed",null,4500), cell("Close / No Action",null,3200), cell("22%",null,1660)] }),
+          new TableRow({ children: [cell("Referred to [Agency]",null,4500), cell("Refer to Other Agency",null,3200), cell("12%",null,1660)] }),
+          new TableRow({ children: [cell("Building Owner Contacted",null,4500), cell("Pre-emptive Outreach",null,3200), cell("13%",null,1660)] }),
+        ]
       }),
       new Paragraph({
         spacing: { after: 160 },
@@ -810,27 +666,8 @@ const doc = new Document({
       }),
       new Paragraph({ children: [new PageBreak()] }),
 
-      // ========== APPENDIX C: SOURCE CODE ==========
-      new Paragraph({ heading: HeadingLevel.HEADING_1, children: [new TextRun("Appendix C: Source Code")] }),
-      new Paragraph({
-        spacing: { after: 160 },
-        children: [new TextRun("The following source files constitute the complete implementation. All files are in the src/ directory of the project repository.")]
-      }),
-      ...codeSection("boiler_env.py"),
-      new Paragraph({ children: [new PageBreak()] }),
-      ...codeSection("td_qlearning.py"),
-      new Paragraph({ children: [new PageBreak()] }),
-      ...codeSection("dqn_agent.py"),
-      new Paragraph({ children: [new PageBreak()] }),
-      ...codeSection("run_all.py"),
-      new Paragraph({ children: [new PageBreak()] }),
-      ...codeSection("run_weather_investigation.py"),
-      new Paragraph({ children: [new PageBreak()] }),
-      ...codeSection("weather_data.py"),
-      new Paragraph({ children: [new PageBreak()] }),
-
-      // ========== APPENDIX D: FILE MANIFEST ==========
-      new Paragraph({ heading: HeadingLevel.HEADING_1, children: [new TextRun("Appendix D: File Manifest")] }),
+      // ========== APPENDIX C: FILE MANIFEST ==========
+      new Paragraph({ heading: HeadingLevel.HEADING_1, children: [new TextRun("Appendix C: File Manifest")] }),
       new Paragraph({
         spacing: { after: 160 },
         children: [new TextRun("The project directory contains the following files:")]
@@ -888,6 +725,6 @@ const doc = new Document({
 });
 
 Packer.toBuffer(doc).then(buffer => {
-  fs.writeFileSync(path.join(__dirname, "report", "ORIE5570_Boiler_RL_Report.docx"), buffer);
+  fs.writeFileSync(path.join(__dirname, "report", "ORIE5570_Boiler_RL_Report_v2.docx"), buffer);
   console.log("Report saved successfully.");
 });

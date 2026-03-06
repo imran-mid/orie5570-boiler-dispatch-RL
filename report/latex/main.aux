@@ -1,0 +1,95 @@
+\relax 
+\providecommand\hyper@newdestlabel[2]{}
+\providecommand\zref@newlabel[2]{}
+\providecommand\HyperFirstAtBeginDocument{\AtBeginDocument}
+\HyperFirstAtBeginDocument{\ifx\hyper@anchor\@undefined
+\global\let\oldcontentsline\contentsline
+\gdef\contentsline#1#2#3#4{\oldcontentsline{#1}{#2}{#3}}
+\global\let\oldnewlabel\newlabel
+\gdef\newlabel#1#2{\newlabelxx{#1}#2}
+\gdef\newlabelxx#1#2#3#4#5#6{\oldnewlabel{#1}{{#2}{#3}}}
+\AtEndDocument{\ifx\hyper@anchor\@undefined
+\let\contentsline\oldcontentsline
+\let\newlabel\oldnewlabel
+\fi}
+\fi}
+\global\let\hyper@last\relax 
+\gdef\HyperFirstAtBeginDocument#1{#1}
+\providecommand\HyField@AuxAddToFields[1]{}
+\providecommand\HyField@AuxAddToCoFields[2]{}
+\@writefile{toc}{\contentsline {section}{\numberline {1}Introduction}{2}{section.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {2}Data Description}{3}{section.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {3}MDP Formulation}{4}{section.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.1}Reward Function}{4}{subsection.3.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {3.2}Learning Algorithm}{4}{subsection.3.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {4}Implementation}{5}{section.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {5}Baseline Results}{6}{section.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.1}Training Curves}{6}{subsection.5.1}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {1}{\ignorespaces Training curves for both agents under the baseline (no weather, full state space). DQN converges to consistently positive rewards; TD oscillates and fails to lift above zero.\relax }}{6}{figure.caption.1}\protected@file@percent }
+\providecommand*\caption@xref[2]{\@setref\relax\@undefined{#1}}
+\newlabel{fig:training_baseline}{{1}{6}{Training curves for both agents under the baseline (no weather, full state space). DQN converges to consistently positive rewards; TD oscillates and fails to lift above zero.\relax }{figure.caption.1}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.2}Backtesting}{6}{subsection.5.2}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {2}{\ignorespaces Backtest reward distribution for TD, DQN, and Random (baseline, no weather).\relax }}{6}{figure.caption.2}\protected@file@percent }
+\newlabel{fig:backtest_baseline}{{2}{6}{Backtest reward distribution for TD, DQN, and Random (baseline, no weather).\relax }{figure.caption.2}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {1}{\ignorespaces Baseline backtest results (mean $\pm $ std over held-out episodes)\relax }}{6}{table.caption.3}\protected@file@percent }
+\newlabel{tab:baseline_results}{{1}{6}{Baseline backtest results (mean $\pm $ std over held-out episodes)\relax }{table.caption.3}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {2}{\ignorespaces Baseline action distribution (\% of backtest steps)\relax }}{6}{table.caption.4}\protected@file@percent }
+\newlabel{tab:baseline_actions}{{2}{6}{Baseline action distribution (\% of backtest steps)\relax }{table.caption.4}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {5.3}Analysis}{7}{subsection.5.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {6}State Space Optimisation for TD Learning}{8}{section.6}\protected@file@percent }
+\newlabel{sec:statespace}{{6}{8}{State Space Optimisation for TD Learning}{section.6}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {6.1}Motivation: The Sparsity Problem}{8}{subsection.6.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {6.2}Redesign Rationale}{8}{subsection.6.2}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {3}{\ignorespaces State space redesign: original vs.\ small-state discretisation\relax }}{8}{table.caption.5}\protected@file@percent }
+\newlabel{tab:state_redesign}{{3}{8}{State space redesign: original vs.\ small-state discretisation\relax }{table.caption.5}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {6.3}Dropping Borough: Defence}{8}{subsection.6.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {6.4}Results}{9}{subsection.6.4}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {3}{\ignorespaces Training curves with the small-state discretisation. TD now converges cleanly.\relax }}{9}{figure.caption.6}\protected@file@percent }
+\newlabel{fig:training_small}{{3}{9}{Training curves with the small-state discretisation. TD now converges cleanly.\relax }{figure.caption.6}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {4}{\ignorespaces Backtest reward distribution with small-state discretisation. TD small state recovers to well above random.\relax }}{9}{figure.caption.7}\protected@file@percent }
+\newlabel{fig:backtest_small}{{4}{9}{Backtest reward distribution with small-state discretisation. TD small state recovers to well above random.\relax }{figure.caption.7}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {4}{\ignorespaces Impact of state space redesign on backtest performance\relax }}{9}{table.caption.8}\protected@file@percent }
+\newlabel{tab:small_state_results}{{4}{9}{Impact of state space redesign on backtest performance\relax }{table.caption.8}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {5}{\ignorespaces Action distribution with small-state discretisation (\% of backtest steps)\relax }}{9}{table.caption.9}\protected@file@percent }
+\newlabel{tab:small_actions}{{5}{9}{Action distribution with small-state discretisation (\% of backtest steps)\relax }{table.caption.9}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {6.5}Analysis: What the Agent Learned}{9}{subsection.6.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {6.6}Verdict}{10}{subsection.6.6}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {7}Policy Recommendations}{11}{section.7}\protected@file@percent }
+\newlabel{sec:policy}{{7}{11}{Policy Recommendations}{section.7}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {7.1}Default Strategy: Schedule Inspections}{11}{subsection.7.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {7.2}Proactive Community Outreach}{11}{subsection.7.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {7.3}Target Chronic Buildings}{11}{subsection.7.3}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {7.4}Avoid Passive Closure}{11}{subsection.7.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {7.5}Geographic Prioritisation}{11}{subsection.7.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {7.6}The Case for a Hybrid Strategy}{11}{subsection.7.6}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {8}Weather Feature Investigation}{12}{section.8}\protected@file@percent }
+\newlabel{sec:weather}{{8}{12}{Weather Feature Investigation}{section.8}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {8.1}Motivation}{12}{subsection.8.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {8.2}Data Enrichment and Feature Design}{12}{subsection.8.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {8.3}Results}{12}{subsection.8.3}\protected@file@percent }
+\@writefile{lof}{\contentsline {figure}{\numberline {5}{\ignorespaces Backtest reward distribution with weather features. DQN performance collapses.\relax }}{12}{figure.caption.10}\protected@file@percent }
+\newlabel{fig:backtest_weather}{{5}{12}{Backtest reward distribution with weather features. DQN performance collapses.\relax }{figure.caption.10}{}}
+\@writefile{lof}{\contentsline {figure}{\numberline {6}{\ignorespaces Master comparison: all 6 experimental conditions (left: backtest reward; right: action distribution).\relax }}{12}{figure.caption.11}\protected@file@percent }
+\newlabel{fig:master}{{6}{12}{Master comparison: all 6 experimental conditions (left: backtest reward; right: action distribution).\relax }{figure.caption.11}{}}
+\@writefile{lot}{\contentsline {table}{\numberline {6}{\ignorespaces Weather feature investigation results vs.\ baseline\relax }}{13}{table.caption.12}\protected@file@percent }
+\newlabel{tab:weather_results}{{6}{13}{Weather feature investigation results vs.\ baseline\relax }{table.caption.12}{}}
+\@writefile{toc}{\contentsline {subsection}{\numberline {8.4}Analysis: Does Weather Really Help?}{13}{subsection.8.4}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {8.5}Verdict}{13}{subsection.8.5}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {9}Conclusions \& Future Work}{14}{section.9}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {9.1}Summary}{14}{subsection.9.1}\protected@file@percent }
+\@writefile{toc}{\contentsline {subsection}{\numberline {9.2}Future Work}{14}{subsection.9.2}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {A}AI Usage Disclaimer}{15}{appendix.A}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {B}Resolution Description Mapping}{15}{appendix.B}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {7}{\ignorespaces Resolution description to action mapping\relax }}{15}{table.caption.13}\protected@file@percent }
+\newlabel{tab:resolution_mapping}{{7}{15}{Resolution description to action mapping\relax }{table.caption.13}{}}
+\@writefile{toc}{\contentsline {section}{\numberline {C}Source Code}{15}{appendix.C}\protected@file@percent }
+\@writefile{lol}{\contentsline {lstlisting}{\numberline {1}boiler\_env.py --- Gym-compatible boiler complaint environment}{15}{lstlisting.1}\protected@file@percent }
+\@writefile{lol}{\contentsline {lstlisting}{\numberline {2}td\_qlearning.py --- Tabular Q-learning with eligibility traces}{23}{lstlisting.2}\protected@file@percent }
+\@writefile{lol}{\contentsline {lstlisting}{\numberline {3}dqn\_agent.py --- Deep Q-Network agent}{28}{lstlisting.3}\protected@file@percent }
+\@writefile{lol}{\contentsline {lstlisting}{\numberline {4}run\_all.py --- Training and evaluation harness}{34}{lstlisting.4}\protected@file@percent }
+\@writefile{lol}{\contentsline {lstlisting}{\numberline {5}run\_weather\_investigation.py --- Weather feature experiment}{42}{lstlisting.5}\protected@file@percent }
+\@writefile{lol}{\contentsline {lstlisting}{\numberline {6}weather\_data.py --- Open-Meteo data fetcher}{44}{lstlisting.6}\protected@file@percent }
+\@writefile{toc}{\contentsline {section}{\numberline {D}File Manifest}{47}{appendix.D}\protected@file@percent }
+\@writefile{lot}{\contentsline {table}{\numberline {8}{\ignorespaces Project file manifest\relax }}{47}{table.caption.14}\protected@file@percent }
+\newlabel{tab:manifest}{{8}{47}{Project file manifest\relax }{table.caption.14}{}}
+\gdef \@abspage@last{48}
