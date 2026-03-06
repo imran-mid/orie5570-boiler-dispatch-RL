@@ -26,3 +26,9 @@ Thumbs.db
 
 # LLM instructions
 CODEX_INSTRUCTIONS.md
+
+# Latex build artifacts
+report/latex/*.aux
+report/latex/*.log
+report/latex/*.out
+report/latex/*.toc
