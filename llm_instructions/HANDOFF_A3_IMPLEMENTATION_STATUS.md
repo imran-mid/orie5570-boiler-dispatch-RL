@@ -42,7 +42,7 @@
 
 ### Report updates
 
-- `report/latex-assignment-2/main.tex`
+- `report/assignment3/main.tex`
   - Added:
     - `10. REINFORCE Implementation`
     - `11. Comparative Results`
@@ -72,7 +72,7 @@ These are implementation-validation artifacts, not final assignment-grade result
 - `results/pareto_frontier_3d.png`
 - `results/pareto_frontier_2d.png`
 
-These were also copied into `report/latex-assignment-2/`.
+These were also copied into `report/assignment3/`.
 
 ## Current Smoke-Run Numbers
 
@@ -166,14 +166,14 @@ This uses the intended defaults:
    - SHAP top-5 features
    - notable Pareto configurations / frontier points
 
-3. Update `report/latex-assignment-2/main.tex` so the A3 sections include concrete results, not just references to JSON artifacts.
+3. Update `report/assignment3/main.tex` so the A3 sections include concrete results, not just references to JSON artifacts.
 
 4. Fix the stale branch reference in the Source Code appendix.
 
 5. Compile the report once a TeX engine is available:
 
 ```bash
-cd report/latex-assignment-2
+cd report/assignment3
 lualatex main.tex
 ```
 

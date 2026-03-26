@@ -40,7 +40,7 @@ from reinforce_agent import REINFORCEAgent
 
 RESULTS_DIR = ROOT_DIR / "results"
 MODELS_DIR = ROOT_DIR / "models"
-REPORT_DIR = ROOT_DIR / "report" / "latex-assignment-2"
+REPORT_DIR = ROOT_DIR / "report" / "assignment3"
 CSV_NAME = "311_Service_Requests_from_2020_to_Present_20260303.csv"
 FEATURE_NAMES = [
     "n_open",
