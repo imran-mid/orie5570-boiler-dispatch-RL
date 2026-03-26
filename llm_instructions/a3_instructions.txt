@@ -1,0 +1,7 @@
+Use data from your assignment 2. This is the existing data we have in '/data'
+Implement REINFORCE with baseline as a two-layer neural network.
+Compare policy gradient vs. DQN on your problem.
+Housing Track: Calculate Shapley values for all features. 
+Select top 5 and experiment with different reward weightings. 
+Plot Pareto frontier showing tradeoffs between violation remediation speed, cost, and housing unit retention.
+Write down your methodology and results (2-3 pages). Use a similar format to the report already in 'report'.
