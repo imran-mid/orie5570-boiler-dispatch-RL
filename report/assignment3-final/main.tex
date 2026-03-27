@@ -1,0 +1,481 @@
+\documentclass[11pt,a4paper]{article}
+
+% ─── Packages ───────────────────────────────────────────────────────────────
+\usepackage[a4paper, margin=2.5cm]{geometry}
+\usepackage{amsmath, amssymb}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{listings}
+\usepackage{caption}
+\usepackage{subcaption}
+\usepackage{float}
+\usepackage{parskip}
+\usepackage{microtype}
+\usepackage{fancyhdr}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\usepackage{mdframed}
+
+% ─── Colours ────────────────────────────────────────────────────────────────
+\definecolor{headblue}{RGB}{31,73,125}
+\definecolor{codebackground}{RGB}{245,245,245}
+\definecolor{codecomment}{RGB}{100,100,100}
+\definecolor{codestring}{RGB}{163,21,21}
+\definecolor{codekeyword}{RGB}{0,0,200}
+
+% ─── Section Formatting ─────────────────────────────────────────────────────
+\titleformat{\section}{\large\bfseries\color{headblue}}{\thesection}{1em}{}[\titlerule]
+\titleformat{\subsection}{\normalsize\bfseries\color{headblue}}{\thesubsection}{1em}{}
+\titlespacing{\section}{0pt}{1.2em}{0.5em}
+\titlespacing{\subsection}{0pt}{0.9em}{0.3em}
+
+% ─── Header / Footer ────────────────────────────────────────────────────────
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[C]{\small\textit{RL for Boiler Complaint Dispatch \textbar{} ORIE 5570 \textbar{} Assignment 3}}
+\fancyfoot[C]{\small\thepage}
+\renewcommand{\headrulewidth}{0.4pt}
+
+% ─── Code Listings ──────────────────────────────────────────────────────────
+\lstset{
+  language=Python,
+  backgroundcolor=\color{codebackground},
+  basicstyle=\ttfamily\scriptsize,
+  commentstyle=\color{codecomment}\itshape,
+  keywordstyle=\color{codekeyword}\bfseries,
+  stringstyle=\color{codestring},
+  breaklines=true,
+  breakatwhitespace=true,
+  numbers=left,
+  numberstyle=\tiny\color{gray},
+  numbersep=5pt,
+  frame=single,
+  framerule=0.4pt,
+  rulecolor=\color{gray!40},
+  xleftmargin=1.5em,
+  xrightmargin=0.5em,
+  captionpos=b,
+  showstringspaces=false,
+  tabsize=4
+}
+
+% ─── Hyperref ───────────────────────────────────────────────────────────────
+\hypersetup{
+  colorlinks=true,
+  linkcolor=headblue,
+  urlcolor=headblue,
+  citecolor=headblue
+}
+
+% ─── Misc ───────────────────────────────────────────────────────────────────
+\setlength{\parskip}{6pt}
+\captionsetup{font=small, labelfont=bf}
+\newcommand{\safeincludegraphics}[2][]{%
+  \IfFileExists{#2}{%
+    \includegraphics[#1]{#2}%
+  }{%
+    \fbox{\parbox[c][0.25\textheight][c]{0.85\linewidth}{\centering Missing figure: \texttt{#2}}}%
+  }%
+}
+
+% ════════════════════════════════════════════════════════════════════════════
+\begin{document}
+
+% ─── Title Page ─────────────────────────────────────────────────────────────
+\begin{titlepage}
+\centering
+\vspace*{2cm}
+
+{\huge\bfseries\color{headblue} NYC DOB Boiler Complaint Dispatch}\\[0.6em]
+{\Large\bfseries Assignment 3: Policy Gradient, Explainability, and Reward Design}\\[2em]
+
+\rule{\linewidth}{1.5pt}\\[1em]
+
+\begin{tabular}{ll}
+\textbf{Course:}      & ORIE 5570 --- Reinforcement Learning \\[0.3em]
+\textbf{Author:}      & Imran Isa-Dutse (imi4) \\[0.3em]
+\textbf{Date:}        & March 2026 \\[0.3em]
+\textbf{Repository:}  & \href{https://github.com/imran-mid/orie5570-boiler-dispatch-RL}%
+                         {\texttt{github.com/imran-mid/orie5570-boiler-dispatch-RL}} \\[0.3em]
+\end{tabular}
+
+\rule{\linewidth}{1.5pt}
+
+\vfill
+
+\begin{mdframed}[backgroundcolor=gray!10,linecolor=gray!40]
+\small\textbf{Abstract.}
+This report extends the Assignment~2 NYC DOB boiler-complaint dispatch simulator with three analyses.
+REINFORCE with a learned neural baseline is trained for 200~episodes and compared against the Assignment~2 DQN checkpoint and a random policy over 50 held-out episodes.
+REINFORCE achieves a mean backtest reward of $1925.1 \pm 273.9$, marginally outperforming DQN ($1862.8 \pm 336.8$, $+3.3\%$); both neural agents surpass random by $+289$--$296\%$.
+Critically, both converge to a near-singular \textit{Schedule Inspection} policy ($>$99\% action concentration), revealing a dominant-action attractor inherent to the reward landscape rather than the choice of algorithm.
+SHAP (DeepExplainer) attribution on the learned value network identifies queue backlog (\texttt{n\_open}) as overwhelmingly dominant, contributing nine times more than the second-ranked feature.
+A 15-configuration reward-weight sweep yields a 12-point Pareto frontier that makes the speed--cost--retention trade-off explicit: increasing the cost weight alone ($w_c\!=\!2$) shifts the policy to 20\% lower resource expenditure and 5.9~percentage-point higher housing retention---a gain no algorithm substitution achieves.
+\end{mdframed}
+
+\end{titlepage}
+
+% ─── Table of Contents ──────────────────────────────────────────────────────
+\tableofcontents
+\clearpage
+
+% ════════════════════════════════════════════════════════════════════════════
+\section{Introduction}
+
+New York City's Department of Buildings (DOB) boiler complaint triage problem was modelled in Assignment~2 as a Markov Decision Process and solved using two canonical reinforcement learning algorithms.
+The deep Q-network (DQN) agent learned a near-singular inspection-scheduling policy, improving on random dispatch by $+296\%$.
+The tabular TD agent, after state-space redesign to 108 reachable states, converged to a complementary proactive-outreach policy at $+132\%$ over random.
+A weather-feature ablation confirmed that raw temperature signals provide no reliable benefit.
+
+Assignment~3 pursues three questions left open by those results.
+First, does a policy-gradient method (REINFORCE) discover a qualitatively different and more diverse dispatch strategy than DQN, or does the problem's reward landscape funnel all neural agents to the same attractor?
+Second, which of the eight state features actually drives the learned value function---and does the answer change how we interpret the policy?
+Third, how sensitive are the operational outcomes to the relative weighting of speed, cost, and housing retention in the reward, and can reward design move the operating point further than algorithm selection?
+
+The results answer all three questions: REINFORCE does not escape the inspection attractor; queue backlog dominates the value model by an order of magnitude; and a single reward-weight change outperforms any algorithm substitution in shifting operational outcomes.
+
+\clearpage
+
+% ════════════════════════════════════════════════════════════════════════════
+\section{Methodology}
+\label{sec:methods}
+
+\subsection{Environment}
+
+Assignment~3 reuses \texttt{boiler\_env.py} from Assignment~2 without modification.
+The agent observes an 8-dimensional continuous state:
+\[
+s = \bigl(n_{\text{open}},\; n_{\text{new}},\; n_{\text{recur}},\; \text{rolling}_{24h},\; \text{month},\; \text{hour},\; \text{dow},\; \text{borough}\bigr)
+\]
+and selects from five actions ($|\mathcal{A}|=5$): Close/No Action, Refer, Pre-emptive Outreach, Schedule Inspection, and Dispatch Immediately.
+Training data covers January~2020 to 31~December~2024; the post-2024 period is held out for backtesting.
+
+A lightweight wrapper (\texttt{a3\_boiler\_env.py}) introduces three scalar reward weights $(w_s, w_c, w_r)$ multiplying the speed, cost, and retention components of the reward respectively.
+Setting all weights to~1 recovers the Assignment~2 reward semantics exactly.
+The wrapper also records per-episode operational telemetry---mean remediation hours, dispatch cost, and housing retention rate---enabling the Pareto analysis.
+
+\subsection{REINFORCE with Neural Baseline}
+
+REINFORCE (Williams, 1992) is a Monte Carlo policy-gradient algorithm that directly optimises a parameterised policy by following the gradient of expected return.
+The policy $\pi_\theta(a \mid s)$ is a two-layer MLP (128 hidden units, ReLU, softmax output).
+A separate two-layer MLP $V_\phi(s)$ serves as a learned baseline to reduce variance without introducing bias.
+
+For an episode of length $T$, the Monte Carlo return at step $t$ is:
+\[
+G_t = \sum_{k=t}^{T} \gamma^{k-t}\, r_k, \qquad \gamma = 0.99
+\]
+
+The advantage estimate subtracts the baseline:
+\[
+\hat{A}_t = G_t - V_\phi(s_t)
+\]
+
+The policy is updated by maximising the entropy-regularised objective:
+\[
+\mathcal{L}_\theta = -\sum_{t=0}^{T} \hat{A}_t \log \pi_\theta(a_t \mid s_t)
+                    \;-\; \beta\, H\!\bigl[\pi_\theta(\cdot \mid s_t)\bigr], \quad \beta = 0.01
+\]
+where $H[\cdot]$ denotes Shannon entropy.
+The baseline minimises $\sum_t (G_t - V_\phi(s_t))^2$.
+Both networks are updated with Adam (learning rate $10^{-3}$); gradients are clipped to unit $\ell_2$ norm.
+
+Training runs for 200~episodes ($\approx$200 timesteps each, matching Assignment~2), with 50 train-split and 50 held-out backtest episodes at seed~42.
+
+\subsection{SHAP Feature Attribution}
+
+Shapley Additive exPlanations (SHAP) is applied to the learned value network $V_\phi(s)$ rather than the stochastic policy $\pi_\theta$.
+The value network is a more stable regression target than a categorical distribution, and it encodes the agent's learned beliefs about state quality---making it the natural object to explain.
+DeepExplainer computes per-feature attributions over the 50 held-out backtest episodes using a background set of 256 reference states; mean absolute SHAP values provide a global feature ranking.
+
+\subsection{Reward Weight Sweep and Pareto Frontier}
+
+Fifteen weight configurations spanning $w_s, w_c, w_r \in \{1, 2, 3\}$ (with $(1,1,1)$ serving as the balanced baseline) each train a fresh REINFORCE agent and evaluate it over 50 backtest episodes.
+The operational triple (remediation speed, dispatch cost, housing retention) is recorded for each configuration.
+A point is \textit{Pareto-optimal} if no other configuration simultaneously weakly dominates it on all three objectives and strictly dominates it on at least one; the non-dominated set forms the Pareto frontier.
+
+\clearpage
+
+% ════════════════════════════════════════════════════════════════════════════
+\section{Results}
+\label{sec:results}
+
+\subsection{Training Convergence}
+
+\begin{figure}[H]
+  \centering
+  \safeincludegraphics[width=0.85\textwidth]{reinforce_training_curves_a3.png}
+  \caption{REINFORCE episode reward over 200~training episodes.
+  The first episode incurs a large negative reward from a randomly-initialised policy exploring freely.
+  From episode~2 onward the agent stabilises rapidly, converging to $\approx+2{,}000$ per episode---
+  comparable to the Assignment~2 DQN training curve which stabilised around $+1{,}839$.
+  The entropy term prevents immediate collapse to a deterministic policy, though the converged
+  policy is near-deterministic in practice.}
+  \label{fig:a3_training}
+\end{figure}
+
+\subsection{Policy Comparison}
+\label{sec:comparison}
+
+\begin{figure}[H]
+  \centering
+  \safeincludegraphics[width=0.85\textwidth]{comparison_backtest_a3.png}
+  \caption{Backtest reward distributions over 50 held-out episodes for each agent.
+  Both neural agents substantially outperform random; the near-complete overlap between REINFORCE
+  and DQN confirms they have converged to effectively the same policy.}
+  \label{fig:a3_comparison}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\caption{Held-out backtest results (50 episodes, seed~42). Speed is mean hours from complaint creation to close. Cost and Retention are mean per-episode operational metrics logged by the A3 wrapper.}
+\label{tab:a3_results}
+\begin{tabular}{lrrrrrr}
+\toprule
+\textbf{Agent} & \textbf{Reward} & \textbf{vs.\ Random} & \textbf{Speed (h)} & \textbf{Cost} & \textbf{Retention} \\
+\midrule
+Random     & $-984.2 \pm 295.5$ & ---      & 81.4  & 992.2  & 0.904 \\
+DQN        & $1862.8 \pm 336.8$ & $+289\%$ & 113.4 & 644.2  & 0.920 \\
+REINFORCE  & $1925.1 \pm 273.9$ & $+296\%$ & 113.2 & 644.9  & 0.919 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+REINFORCE outperforms DQN by $+62.3$ reward units ($+3.3\%$) and achieves a tighter standard deviation, though the distributions in Figure~\ref{fig:a3_comparison} overlap substantially.
+The qualitatively important result is that both neural agents converge to essentially the same policy: REINFORCE chooses \textit{Schedule Inspection} on $99.84\%$ of held-out steps; DQN on $99.33\%$, spending the remainder on referrals.
+
+The RL agents also record \textit{longer} mean remediation times (113~h vs.\ 81~h for random).
+This is not a performance failure.
+The random agent depresses its average by frequently selecting \textit{Close / No Action}, which resolves immediately and registers as zero hours.
+RL agents commit almost exclusively to inspections, which require genuine multi-day investigation cycles before formal closure.
+The cost and retention metrics in Table~\ref{tab:a3_results} confirm the true outcome quality: RL reduces cost from 992 to 644 and improves housing retention from 0.904 to $\approx$0.919.
+
+Both neural agents fall into the same \textit{inspection attractor}.
+Under the current reward dynamics, \textit{Schedule Inspection} offers the highest expected return across almost all states, and once the agent learns this, neither entropy regularisation in REINFORCE nor the neural generalisation of DQN is sufficient to break away.
+The contrast with the Assignment~2 tabular TD agent---which found a complementary proactive-outreach policy in the same environment---is informative: the tabular agent, operating at coarser state resolution, encountered a different local reward landscape that made outreach competitive.
+
+\subsection{SHAP Feature Attribution}
+
+\begin{figure}[H]
+  \centering
+  \begin{subfigure}[t]{0.48\textwidth}
+    \safeincludegraphics[width=\textwidth]{shap_summary_a3.png}
+    \caption{SHAP beeswarm: each dot is one backtest state; colour indicates feature value (high = red).}
+  \end{subfigure}\hfill
+  \begin{subfigure}[t]{0.48\textwidth}
+    \safeincludegraphics[width=\textwidth]{shap_bar_a3.png}
+    \caption{Mean $|\text{SHAP}|$ per feature, aggregated over all backtest states.}
+  \end{subfigure}
+  \caption{SHAP attribution for the REINFORCE value network $V_\phi(s)$ computed with DeepExplainer
+  over 50 held-out episodes (512 explained states, 256 background references).}
+  \label{fig:a3_shap}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\caption{All 8 features ranked by mean absolute SHAP value. The bottom three (\texttt{month}, \texttt{borough\_idx}, \texttt{n\_new}) together account for less than 2\% of total attribution.}
+\label{tab:a3_shap}
+\begin{tabular}{clrr}
+\toprule
+\textbf{Rank} & \textbf{Feature} & \textbf{Mean $|$SHAP$|$} & \textbf{\% of total} \\
+\midrule
+1 & \texttt{n\_open}       & 27.92 & 79.0\% \\
+2 & \texttt{rolling\_24h}  &  3.04 &  8.6\% \\
+3 & \texttt{n\_recurrent}  &  1.74 &  4.9\% \\
+4 & \texttt{hour}          &  1.57 &  4.4\% \\
+5 & \texttt{dow}           &  0.53 &  1.5\% \\
+\midrule
+6 & \texttt{month}         &  0.27 &  0.8\% \\
+7 & \texttt{borough\_idx}  &  0.17 &  0.5\% \\
+8 & \texttt{n\_new}        &  0.11 &  0.3\% \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\texttt{n\_open} contributes 79.0\% of total mean absolute SHAP attribution---roughly $9\times$ the second-ranked feature (\texttt{rolling\_24h}, 8.6\%).
+The value network is effectively a function of a single variable: total open backlog.
+All other features provide marginal corrections.
+
+The ranking of the remaining features is consistent with intuition.
+\texttt{rolling\_24h} and \texttt{n\_recurrent} capture short-run queue dynamics: a recent surge in arrivals and the concentration of repeat offenders both increase expected complaint volume.
+\texttt{hour} and \texttt{dow} encode temporal context that affects resolution rates (e.g.\ inspections scheduled outside business hours resolve more slowly).
+\texttt{month}, \texttt{borough\_idx}, and \texttt{n\_new} contribute negligibly---\texttt{borough} is already proxied by the aggregate complaint counts (an Assignment~2 finding confirmed here), and \texttt{n\_new} is largely subsumed by \texttt{rolling\_24h}.
+
+The practical implication is important: the agent has learned a queue-length threshold rule.
+It asks ``is the system backed up right now?'', not ``what type of building is this?'' or ``what time of year is it?''.
+This limits the policy's ability to generalise to structural changes in complaint patterns---for example, a seasonal surge driven by a new building type---and motivates the addition of richer state features in future work.
+
+\clearpage
+
+\subsection{Pareto Frontier Analysis}
+
+\begin{figure}[H]
+  \centering
+  \begin{subfigure}[t]{0.48\textwidth}
+    \safeincludegraphics[width=\textwidth]{pareto_frontier_3d.png}
+    \caption{3D scatter of all 12 Pareto-optimal configurations.
+    Axes are the three operational objectives; colour encodes sweep reward.}
+  \end{subfigure}\hfill
+  \begin{subfigure}[t]{0.48\textwidth}
+    \safeincludegraphics[width=\textwidth]{pareto_frontier_2d.png}
+    \caption{2D projection onto speed--cost space.
+    Points are connected in order of increasing speed; colour encodes housing retention.}
+  \end{subfigure}
+  \caption{Pareto frontier from the 15-configuration reward-weight sweep.
+  All 12 non-dominated configurations are plotted; the 3 dominated configurations are omitted.
+  The isolated point at near-zero speed and cost (far left) is the degenerate
+  do-nothing corner ($w_r\!=\!3$), which is Pareto-optimal numerically but operationally useless.}
+  \label{fig:a3_pareto}
+\end{figure}
+
+\begin{table}[H]
+\centering
+\caption{Selected configurations from the reward-weight Pareto study.
+Sweep rewards are \emph{not} comparable to Table~\ref{tab:a3_results}: the wrapper scales each
+reward component by its weight, so absolute values inflate with higher weights.
+Operational metrics (speed, cost, retention) are directly comparable across rows.}
+\label{tab:a3_pareto}
+\begin{tabular}{p{3.4cm}cccrrrc}
+\toprule
+\textbf{Configuration} & $w_s$ & $w_c$ & $w_r$ & \textbf{Speed (h)} & \textbf{Cost} & \textbf{Retention} & \textbf{Pareto} \\
+\midrule
+Balanced baseline     & 1 & 1 & 1 & 46.7  & 2157 & 0.921 & \checkmark \\
+Speed-maximising      & 3 & 1 & 1 & 46.9  & 2156 & 0.921 & \checkmark \\
+Cost-penalising       & 1 & 2 & 1 & 69.6  & 1726 & 0.980 & \checkmark \\
+Degenerate (do-nothing) & 1 & 1 & 3 & 0.0 & 0    & 0.849 & \checkmark \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The 15-point sweep produces 12 non-dominated configurations (80\% frontier density), indicating that the three objectives are genuinely in tension: improving any one tends to worsen at least one other.
+
+Three findings stand out from Table~\ref{tab:a3_pareto}.
+
+First, setting $w_s\!=\!3$ (speed-maximising) produces virtually identical operational outcomes to the balanced baseline---47-hour resolution, cost $\approx$2156, retention 0.921.
+The policy has already saturated the achievable speed under the current dynamics; amplifying the speed reward component merely inflates the scalar reward without changing behaviour.
+This is a signal that the environment's inspection action is already time-optimal for the current transition model.
+
+Second, setting $w_c\!=\!2$ (cost-penalising) trains a qualitatively different policy.
+Cost falls from 2157 to 1726 ($-$20\%) and housing retention rises from 0.921 to 0.980 ($+$5.9~pp), at the expense of slower mean resolution (70~h vs.\ 47~h).
+This is the most operationally interesting frontier point: it demonstrates that \textit{reward design alone}---without changing the algorithm, state representation, or training budget---can shift the policy to a substantially lower-cost, higher-retention operating point.
+
+Third, the $w_r\!=\!3$ configuration is a reward-hacking artefact.
+Heavy penalisation of retention loss incentivises the agent to avoid all costly actions---including inspections that might fail---so it learns to do nothing.
+Zero cost and zero resolved hours make it Pareto-optimal numerically, but it is operationally useless (retention also falls to 0.849, below the random baseline).
+Practitioners should treat the frontier as spanning 11 meaningful points.
+
+\clearpage
+
+% ════════════════════════════════════════════════════════════════════════════
+\section{Conclusion}
+
+Assignment~3 shows that REINFORCE is a competitive policy-gradient baseline for the NYC DOB boiler-complaint dispatch problem.
+It marginally outperforms the DQN checkpoint ($+3.3\%$, $1925.1$ vs.\ $1862.8$) with a tighter reward variance, but the stronger finding is that both algorithms converge to the same near-singular inspection policy.
+This convergence is not an artefact of the algorithm: SHAP confirms that \texttt{n\_open} accounts for 79\% of the value model's total feature attribution, meaning the agent has effectively learned a queue-length threshold rule, and under that rule \textit{Schedule Inspection} dominates in expected return across almost all states.
+
+The most practically useful output is the Pareto frontier.
+A single change to the cost weight ($w_c\!=\!2$) achieves 20\% lower resource expenditure and 5.9~percentage-point higher housing retention with no other modification---a shift no algorithm substitution comes close to matching.
+The clear message for practitioners is that \textit{reward design is the primary lever} in the current simulator.
+
+Two natural directions follow.
+Enriching the state with building-level features (violation history, inspection recency) would give the agent more discriminating power and potentially break the inspection attractor.
+Introducing hard activity constraints in the reward would prevent the reward-hacking do-nothing corner observed at $w_r\!=\!3$.
+
+\clearpage
+
+% ════════════════════════════════════════════════════════════════════════════
+\appendix
+
+\section{AI Usage Disclaimer}
+
+This assignment was completed with the assistance of AI tools.
+\textbf{Claude} (Anthropic) helped design the reward function, structure and edit the report, interpret results, and generate figures.
+\textbf{Codex} (OpenAI) implemented the Assignment~3 REINFORCE / SHAP / reward-sweep pipeline (\texttt{reinforce\_agent.py}, \texttt{run\_a3.py}, \texttt{a3\_boiler\_env.py}) and synchronised the report bundle with the generated artefacts.
+All analysis, experimental design decisions, and conclusions are the author's own.
+Every result in this report has been reviewed and validated by the author.
+
+% ════════════════════════════════════════════════════════════════════════════
+\section{Resolution Description Mapping}
+
+\begin{table}[H]
+\centering
+\caption{Resolution description to MDP action mapping (inherited from Assignment~2)}
+\label{tab:resolution_mapping}
+\begin{tabular}{p{6.5cm}lp{4cm}}
+\toprule
+\textbf{Raw Resolution Description} & \textbf{MDP Action} & \textbf{Notes} \\
+\midrule
+Closed / No Violation Found          & Close / No Action    & Passive outcome \\
+Complaint Closed by Inspector        & Close / No Action    & Inspector-closed \\
+Referred to Other Agency             & Refer                & Escalation \\
+Referred to DEP / DOH / FDNY        & Refer                & Specific agency \\
+Outreach Conducted                   & Pre-emptive Outreach & Community contact \\
+Notice of Violation Issued           & Schedule Inspection  & Formal scheduling \\
+Inspection Scheduled                 & Schedule Inspection  & Calendar booking \\
+Emergency Dispatch / Boiler Failure  & Dispatch Immediately & Urgent response \\
+Complaint Unresolved / Pending       & (state feature)      & Remains open \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+% ════════════════════════════════════════════════════════════════════════════
+\section{Source Code}
+
+\subsection*{\texttt{boiler\_env.py}}
+\lstinputlisting[caption={boiler\_env.py --- Gym-compatible base environment (A2, unchanged)}]{boiler_env.py}
+
+\subsection*{\texttt{a3\_boiler\_env.py}}
+\lstinputlisting[caption={a3\_boiler\_env.py --- A3 wrapper with reward weights and operational telemetry}]{a3_boiler_env.py}
+
+\subsection*{\texttt{reinforce\_agent.py}}
+\lstinputlisting[caption={reinforce\_agent.py --- REINFORCE with neural baseline}]{reinforce_agent.py}
+
+\subsection*{\texttt{run\_a3.py}}
+\lstinputlisting[caption={run\_a3.py --- A3 experiment harness (training, SHAP, Pareto sweep)}]{run_a3.py}
+
+\subsection*{\texttt{dqn\_agent.py}}
+\lstinputlisting[caption={dqn\_agent.py --- DQN agent (A2, used as comparison baseline)}]{dqn_agent.py}
+
+\subsection*{\texttt{td\_qlearning.py}}
+\lstinputlisting[caption={td\_qlearning.py --- Tabular Q-learning with eligibility traces (A2)}]{td_qlearning.py}
+
+\subsection*{\texttt{run\_all.py}}
+\lstinputlisting[caption={run\_all.py --- A2 training and evaluation harness}]{run_all.py}
+
+\subsection*{\texttt{run\_weather\_investigation.py}}
+\lstinputlisting[caption={run\_weather\_investigation.py --- Weather feature experiment (A2)}]{run_weather_investigation.py}
+
+\subsection*{\texttt{weather\_data.py}}
+\lstinputlisting[caption={weather\_data.py --- Open-Meteo data fetcher (A2)}]{weather_data.py}
+
+% ════════════════════════════════════════════════════════════════════════════
+\section{File Manifest}
+
+\begin{table}[H]
+\centering
+\caption{Project file manifest}
+\label{tab:manifest}
+\begin{tabular}{p{6.5cm}p{7.5cm}}
+\toprule
+\textbf{File} & \textbf{Description} \\
+\midrule
+\texttt{src/boiler\_env.py}                 & Gym-compatible base environment (A2) \\
+\texttt{src/a3\_boiler\_env.py}             & A3 wrapper with reward weights \\
+\texttt{src/reinforce\_agent.py}            & REINFORCE with neural baseline \\
+\texttt{src/run\_a3.py}                     & A3 experiment harness \\
+\texttt{src/dqn\_agent.py}                  & DQN agent (A2) \\
+\texttt{src/td\_qlearning.py}               & Tabular Q-learning (A2) \\
+\texttt{src/run\_all.py}                    & A2 training and evaluation harness \\
+\texttt{src/run\_weather\_investigation.py} & Weather feature experiment (A2) \\
+\texttt{src/weather\_data.py}               & Open-Meteo data utility (A2) \\
+\texttt{results/results\_a3.json}           & A3 experiment outputs \\
+\texttt{results/*.png}                      & Training curves, comparisons, SHAP, Pareto plots \\
+\texttt{report/assignment3-final/main.tex}  & Assignment~3 final report (this document) \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\end{document}

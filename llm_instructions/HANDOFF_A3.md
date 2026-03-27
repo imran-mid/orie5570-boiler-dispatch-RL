@@ -108,7 +108,7 @@ DQN = scheduling-dominant. TD small state = outreach-dominant. Both beat random.
 ```python
 env = BoilerComplaintEnv(
     csv_path="data/311_Service_Requests_from_2020_to_Present_20260303.csv",
-    train_end_date="2025-09-30",   # train on first ~5.5 years
+    train_end_date="2024-12-31",   # consistent with A2 — backtest on 2025+ data
     mode="train",                  # or "test" for backtest
     small_state=False,             # True = 108-state discretisation
 )

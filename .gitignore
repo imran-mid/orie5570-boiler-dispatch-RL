@@ -27,8 +27,15 @@ Thumbs.db
 # LLM instructions
 CODEX_INSTRUCTIONS.md
 
-# Latex build artifacts
-report/latex/*.aux
-report/latex/*.log
-report/latex/*.out
-report/latex/*.toc
+# LaTeX build artifacts (all report subfolders)
+report/**/*.aux
+report/**/*.log
+report/**/*.out
+report/**/*.toc
+report/**/*.fls
+report/**/*.fdb_latexmk
+report/**/*.synctex
+report/**/*.synctex.gz
+
+# Runtime-generated config
+.mplconfig/
