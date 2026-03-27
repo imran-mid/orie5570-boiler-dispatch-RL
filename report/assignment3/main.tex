@@ -286,8 +286,9 @@ Operationally, the agent has learned a queue-length threshold rule---``how backe
     \caption{2D projection highlighting the speed--retention trade-off}
   \end{subfigure}
   \caption{Pareto frontier from the 15-configuration reward-weight sweep.
-  Non-dominated configurations are shown in blue; dominated configurations in grey.
-  The degenerate do-nothing corner (retention weight = 3) is Pareto-optimal numerically but operationally useless.}
+  Each point represents one non-dominated configuration; colour encodes backtest reward (3D plot) or housing retention (2D plot).
+  Only the 12 frontier points are plotted; the 3 dominated configurations are omitted.
+  The degenerate do-nothing corner ($w_r\!=\!3$, far left, near-zero speed and cost) is Pareto-optimal numerically but operationally useless.}
   \label{fig:a3_pareto}
 \end{figure}
 
