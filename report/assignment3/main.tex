@@ -85,545 +85,76 @@
 % ════════════════════════════════════════════════════════════════════════════
 \begin{document}
 
-% ─── Title Page ─────────────────────────────────────────────────────────────
-\begin{titlepage}
-\centering
-\vspace*{2cm}
-
-{\huge\bfseries\color{headblue} NYC DOB Boiler Complaint Dispatch}\\[0.6em]
-{\Large\bfseries Reinforcement Learning Policy}\\[2em]
-
-\rule{\linewidth}{1.5pt}\\[1em]
-
-
-
-% \vspace{2.5cm}
-
-\begin{tabular}{ll}
-\textbf{Course:}   & ORIE 5570- Reinforcement Learning \\[0.3em]
-\textbf{Author:}   & Imran Isa-Dutse (imi4)\\[0.3em]
-\textbf{Date:}     & March 2026 \\[0.3em]
-
-\end{tabular}
-
-
-\rule{\linewidth}{1.5pt}
-
-\vfill
+\begin{center}
+{\LARGE\bfseries\color{headblue} NYC DOB Boiler Complaint Dispatch}\\[0.4em]
+{\large\bfseries Assignment 3 Methodology and Results}\\[1em]
+\textbf{ORIE 5570} \quad Imran Isa-Dutse (imi4) \quad March 2026
+\end{center}
 
 \begin{mdframed}[backgroundcolor=gray!10,linecolor=gray!40]
 \small\textbf{Abstract.}
-This report applies reinforcement learning to the NYC Department of Buildings (DOB) boiler complaint dispatch problem, modelled as a Markov Decision Process.
-Three algorithms are trained and evaluated: tabular Q-learning with eligibility traces (TD), a deep Q-network (DQN), and REINFORCE with a learned neural baseline.
-DQN learns a dominant scheduling policy, outperforming random dispatch by $+296\%$.
-A state-space redesign (108 vs.\ 12{,}607 states) rescues the TD agent from data starvation, yielding a complementary proactive outreach policy at $+132\%$ over random.
-A weather-feature investigation finds no reliable benefit from raw temperature features, while the Assignment 3 analysis adds feature attributions and reward-weight sensitivity experiments to study policy trade-offs.
-Policy recommendations and all source code are included.
+This Assignment 3 report extends the NYC DOB boiler-complaint simulator from Assignment 2 with REINFORCE, SHAP-based feature attribution, and reward-sensitivity analysis.
+Using the same historical 311 complaint data, REINFORCE is trained for 200 episodes and evaluated against the Assignment 2 DQN baseline and a random policy over 50 held-out episodes.
+REINFORCE slightly outperforms DQN on reward ($1925.1$ vs.\ $1862.8$) while both policies remain overwhelmingly inspection-driven and far better than random.
+SHAP shows that backlog and recent demand dominate the learned value model, and a 15-point reward sweep produces a 12-point Pareto frontier that makes the trade-off between faster remediation, lower cost, and higher housing retention explicit.
 \end{mdframed}
 
-\end{titlepage}
+\section{Problem Setup}
 
-% ─── Table of Contents ──────────────────────────────────────────────────────
-\tableofcontents
-\clearpage
+The environment uses the Assignment 2 NYC 311 boiler-complaint data in \texttt{/data}, with training complaints ending on 31 December 2024 and the post-2024 period held out for backtesting.
+The agent observes an 8-dimensional continuous state:
+\texttt{n\_open}, \texttt{n\_new}, \texttt{n\_recurrent}, \texttt{rolling\_24h}, month, hour, day-of-week, and borough index.
+It then chooses one of five actions: dispatch immediately, schedule inspection, refer to another agency, close/no action, or pre-emptive outreach.
 
-% ════════════════════════════════════════════════════════════════════════════
-\section{Introduction}
-
-New York City's Department of Buildings (DOB) receives thousands of boiler complaints every year.
-Each complaint is either resolved quickly or left open for months, accumulating associated safety risk and citizen frustration.
-The response strategy---which complaints trigger immediate dispatch, which require systematic inspection, and which can be addressed proactively through outreach---depends on dozens of factors: the building's complaint history, the time of year, the complaint type, and the total open complaint volume across the city.
-In practice, triage is done heuristically.
-This assignment models the DOB's complaint dispatch problem as a Markov Decision Process (MDP) and learns a data-driven response policy using reinforcement learning.
-
-We apply two canonical RL algorithms---tabular Q-learning with eligibility traces (TD) and deep Q-networks (DQN)---to train agents on 200 episodes of complaint triage simulation (200 timesteps per episode, $\approx$40{,}000 training transitions).
-Both agents are backtested on held-out data and compared to a uniform random baseline.
-
-The results show that DQN learns a dominant policy of systematic inspection scheduling, improving on the random baseline by $+296\%$.
-The tabular TD agent, when retrained with a redesigned state space to ensure dense Q-table coverage, converges to a complementary policy biased toward proactive outreach, improving by $+132\%$.
-The two policies differ substantially in their action distribution yet both beat random by large margins---a finding that motivates the deeper investigation in Section~\ref{sec:statespace} and the hybrid policy recommendations in Section~\ref{sec:policy}.
-A weather feature investigation (Section~\ref{sec:weather}) shows that raw temperature features do not reliably improve learning and are omitted from the final model.
-
-\clearpage
-
-% ════════════════════════════════════════════════════════════════════════════
-\section{Data Description}
-
-The environment is built on de-identified NYC DOB boiler complaint data spanning approximately 6 years (January 2020 -- March 2026) and $\approx$20{,}250 unique complaints.
-For each complaint, the data include: the complaint date, the date of most recent response action, the building's borough, and metadata such as complaint type and the building's complaint count in the preceding 12 months.
-
-We construct the simulator's daily state from five aggregate features:
-\texttt{n\_open} (total open complaints),
-\texttt{n\_new} (new complaints arriving today),
-\texttt{n\_recurrent} (buildings with 3+ complaints in the past 24 months),
-\texttt{rolling\_24h} (complaints opened in the past 24 hours),
-and geographic/temporal context (season, hour of day, day of week, borough).
-The environment also tracks resolution outcomes for each action over a historical window to compute reward signals.
-
-The agent observes this state and selects one of five actions:
+Assignment 3 keeps the Assignment 2 transition dynamics but adds two new analysis goals:
 \begin{enumerate}[nosep]
-  \item Close / No Action
-  \item Refer to Other Agency
-  \item Pre-emptive Outreach
-  \item Schedule Inspection
-  \item Dispatch Immediately
+  \item compare a policy-gradient baseline (REINFORCE with learned value baseline) against DQN on the same dispatch problem;
+  \item explain the learned policy with SHAP and study how different reward weightings change the operational trade-off frontier.
 \end{enumerate}
 
-Each action has associated cost (staff time, immediate resource burden) and benefit (expected complaint resolution rate).
-The reward function encodes this trade-off: $+1$ per complaint resolved by this action, $-0.5$ per unresolved complaint still open, and action-specific penalties (e.g.\ $-1$ for dispatch costs).
+\section{Methodology}
 
-\subsection*{Key Data Characteristics}
+REINFORCE uses a two-layer MLP policy and a separate two-layer MLP baseline network.
+For each episode, Monte Carlo returns are computed exactly, advantages are formed as $G_t - V(s_t)$, and the policy is updated with an entropy-regularized REINFORCE objective.
+The final run uses the intended Assignment 3 budget: 200 training episodes, 50 train-split evaluation episodes, and 50 held-out backtest episodes with seed 42.
 
-Several patterns in the raw data directly motivate the MDP design choices:
+To support the new analysis, Assignment 3 introduces an A3-only wrapper environment that preserves the baseline reward semantics when all reward weights are set to $1.0$ while also logging action cost, resolved complaints, sampled resolution hours, recurrences, and grouped reward components for speed, cost, and retention.
+This makes it possible to compare REINFORCE, DQN, and random under the same telemetry and then rerun REINFORCE across 15 fixed reward-weight configurations.
 
-\textbf{Strong seasonality.} Complaint volume is highly seasonal: winter months (Dec--Feb) generate $2.5\times$ more complaints than summer (Jun--Aug), peaking in January ($\approx$2,990 complaints) and troughing in July ($\approx$930). This makes the season feature a meaningful signal for the agent rather than mere calendar noise.
+SHAP is computed on the learned baseline network rather than on the stochastic policy head.
+This produces a scalar target that is more stable to explain and yields a global ranking over all 8 state features.
+The top five SHAP-ranked features are then used to interpret the reward-sweep results.
 
-\textbf{Recurrent buildings.} The $\approx$20,250 complaints span 12,722 unique addresses, but the distribution is skewed: 22.8\% of buildings filed 2 or more complaints, 9.4\% filed 3 or more, and the top 10\% of addresses account for 35\% of total complaint volume. One address logged 365 complaints over the 6-year period. This long tail of chronic buildings motivates the \texttt{n\_recurrent} state feature.
-
-\textbf{Resolution time is bimodal.} The median resolution time is 3 days and 76.9\% of complaints close within a week, but 6.9\% remain open beyond 30 days and 0.9\% exceed 90 days. The long-tail cases are precisely where dispatch strategy matters most.
-
-\textbf{Outcome skew.} The most common resolution ($\approx$38\% of closed complaints) is an OATH summons, followed by ``no further action necessary'' ($\approx$27\%) and ``could not gain access'' ($\approx$16\%). Only $\approx$4.3\% of complaints were referred to another agency. This skew informs the reward function calibration and the action-to-outcome mapping defined in the Appendix.
-
-Training data spans the first five and a half years of the dataset; the test set holds out the final 6 months (October 2025 -- March 2026).
-During training, the agent sees rolling 24-hour windows of complaint data; during backtesting, it processes held-out windows without access to training-set complaints.
-This mimics a realistic deployment scenario where the agent must generalise to future complaint patterns.
-
-\clearpage
-
-% ════════════════════════════════════════════════════════════════════════════
-\section{MDP Formulation}
-
-The complaint dispatch problem is modelled as a discrete-time MDP.
-The state space $\mathcal{S}$ is a tuple of discretised features:
-
-\[
-s = \bigl(n_{\text{open}},\; n_{\text{new}},\; n_{\text{recur}},\; \text{rolling}_{24h},\; \text{season},\; \text{hour},\; \text{dow},\; \text{borough}\bigr)
-\]
-
-where each component is discretised as follows:
-
-\begin{itemize}[nosep]
-  \item \textbf{n\_open, n\_new}: binned into quantiles, 11--13 bins each in the original discretisation.
-  \item \textbf{season}: 4 values (spring, summer, fall, winter).
-  \item \textbf{hour}: binned into 6 periods (midnight--6am, 6--9am, 9am--5pm, 5--9pm, 9pm--midnight).
-  \item \textbf{dow}: binary (weekday vs.\ weekend).
-  \item \textbf{borough}: 5 values (Manhattan, Brooklyn, Bronx, Queens, Staten Island).
-\end{itemize}
-
-The original state space contains $\approx$12{,}600 reachable states. The action space is discrete with 5 actions: $\mathcal{A} = \{\text{Close},\, \text{Refer},\, \text{Outreach},\, \text{Schedule},\, \text{Dispatch}\}$.
-
-\subsection{Reward Function}
-
-The reward function $r(s, a)$ is defined per action:
-
-\begin{itemize}[nosep]
-  \item \textbf{Schedule}: $+1 \times \text{resolved} - 0.5 \times \text{unresolved}$
-  \item \textbf{Dispatch}: $+1.5 \times \text{resolved} - 0.7 \times \text{unresolved} - 1$ (dispatch cost)
-  \item \textbf{Outreach}: $+0.8 \times \text{resolved} - 0.3 \times \text{unresolved}$
-  \item \textbf{Refer}: $+1 \times \text{resolved} - 0.2 \times \text{unresolved}$
-  \item \textbf{Close}: $-0.5 \times \text{unresolved} + 0.2 \times \text{resolved}$
-\end{itemize}
-
-\subsection{Learning Algorithm}
-
-The agent runs for 200 training episodes, each episode $\approx$200 timesteps (1 timestep = 1 day). The Bellman update governs Q-learning:
-
-\[
-Q(s, a) \;\leftarrow\; Q(s, a) + \alpha \Bigl[ r(s, a) + \gamma \max_{a'} Q(s', a') - Q(s, a) \Bigr]
-\]
-
-where $\alpha = 0.1$ (learning rate), $\gamma = 0.99$ (discount factor).
-The policy is $\pi(a \mid s) = \arg\max_a Q(s, a)$ (greedy with $\epsilon = 0.1$ exploration during training).
-
-\clearpage
-
-% ════════════════════════════════════════════════════════════════════════════
-\section{Implementation}
-
-Implementation comprises three core modules:
-
-\textbf{boiler\_env.py}: A Gym-compatible environment implementing the state transition dynamics.
-The environment loads historical complaint data, maintains a rolling 24-hour event window, and computes state features and reward signals on each step.
-Actions affect the state via an outcome model fit to historical complaint resolution rates.
-
-\textbf{td\_qlearning.py}: Tabular Q-learning with eligibility traces.
-The agent maintains a Q-table indexed by discretised state--action pairs.
-On each step, Q-values are updated via the Bellman equation and eligibility traces decay, allowing multi-step credit assignment.
-
-\textbf{dqn\_agent.py}: A deep Q-network using a 3-layer neural network (state features $\to$ 128 $\to$ 128 $\to$ 5 actions).
-The agent maintains a replay buffer (capacity $\approx$1{,}000) of past transitions and trains on minibatches of size 32.
-A target network is updated every 50 steps; the learning rate is 0.001.
-
-\textbf{run\_all.py}: The training harness orchestrates the experiment: (1) instantiate the environment, (2) instantiate two agents (TD and DQN), (3) run 200 training episodes, (4) save Q-table and neural network weights, (5) backtest both agents on held-out data, (6) write results to JSON.
-
-\textbf{run\_weather\_investigation.py}: Adds raw temperature features from the Open-Meteo Archive API to the state and re-runs both agents, comparing learning curves and backtest performance to the baseline.
-
-\clearpage
-
-% ════════════════════════════════════════════════════════════════════════════
-\section{Baseline Results}
-
-\subsection{Training Curves}
+\section{Results}
+\label{sec:a3_results}
 
 \begin{figure}[H]
   \centering
-  \begin{subfigure}[t]{0.48\textwidth}
-    \includegraphics[width=\textwidth]{td_training_curves_baseline_no_weather.png}
-    \caption{TD Q-learning training curve (baseline)}
-  \end{subfigure}\hfill
-  \begin{subfigure}[t]{0.48\textwidth}
-    \includegraphics[width=\textwidth]{dqn_training_curves_baseline_no_weather.png}
-    \caption{DQN training curve (baseline)}
-  \end{subfigure}
-  \caption{Training curves for both agents under the baseline (no weather, full state space).
-  DQN converges to consistently positive rewards; TD oscillates and fails to lift above zero.}
-  \label{fig:training_baseline}
-\end{figure}
-
-DQN converges to consistently positive episode rewards within $\approx$50 episodes and stabilises around $+1{,}839 \pm 273$.
-The TD agent fails to converge: episode rewards oscillate indefinitely, finishing at $-1{,}254 \pm 286$ at the end of training.
-
-\subsection{Backtesting}
-
-\begin{figure}[H]
-  \centering
-  \includegraphics[width=0.7\textwidth]{comparison_backtest_baseline_no_weather.png}
-  \caption{Backtest reward distribution for TD, DQN, and Random (baseline, no weather).}
-  \label{fig:backtest_baseline}
-\end{figure}
-
-\begin{table}[H]
-\centering
-\caption{Baseline backtest results (mean $\pm$ std over held-out episodes)}
-\label{tab:baseline_results}
-\begin{tabular}{lrrr}
-\toprule
-\textbf{Agent} & \textbf{Backtest Reward} & \textbf{vs.\ Random} & \textbf{States / Params} \\
-\midrule
-Random     & $-952 \pm 292$  & ---      & ---        \\
-TD         & $-1{,}475 \pm 259$ & $-55\%$  & 12{,}607 states \\
-DQN        & $+1{,}866 \pm 377$ & $+296\%$ & 3-layer NN \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-\begin{table}[H]
-\centering
-\caption{Baseline action distribution (\% of backtest steps)}
-\label{tab:baseline_actions}
-\begin{tabular}{lrrrrr}
-\toprule
-\textbf{Agent} & \textbf{Close} & \textbf{Refer} & \textbf{Outreach} & \textbf{Schedule} & \textbf{Dispatch} \\
-\midrule
-TD (baseline)  & 24\% & 21\% & 17\% & 20\% & 18\% \\
-DQN (baseline) &  0\% &  1\% &  0\% & 99\% &  0\% \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-\subsection{Analysis}
-
-DQN performs strongly: it discovers that \textit{Schedule Inspection} ($99\%$ of actions) yields the best long-run reward, reflecting the model's outcome dynamics---systematic inspection converts open complaints to closed at the highest rate per unit cost.
-
-The TD agent underperforms random ($-55\%$). Its action distribution is near-uniform across all five actions, which is the signature of an unconverged Q-table.
-The root cause is not the Q-learning algorithm or hyperparameters---it is the state space design.
-With $\approx$12{,}600 reachable states and $\approx$15{,}000 training transitions, the average Q-table entry receives barely one update over the entire training run.
-Section~\ref{sec:statespace} addresses this directly by redesigning the state space.
-
-\clearpage
-
-% ════════════════════════════════════════════════════════════════════════════
-\section{State Space Optimisation for TD Learning}
-\label{sec:statespace}
-
-\subsection{Motivation: The Sparsity Problem}
-
-The original discretisation creates $\approx$12{,}607 reachable states.
-With 5 actions, the Q-table has $\approx$63{,}035 entries.
-Over 200 episodes of 200 steps each ($\approx$40{,}000 transitions), each state--action pair is visited on average $\approx$0.6 times---far below the minimum needed for Q-value convergence.
-This is the classic \textit{curse of dimensionality} for tabular RL.
-
-\subsection{Redesign Rationale}
-
-The state space was redesigned to maximise Q-table coverage density, guided by two principles:
-(1) merge features that add little independent information; and
-(2) coarsen bins until states are visited frequently enough for Q-values to converge.
-
-\begin{table}[H]
-\centering
-\caption{State space redesign: original vs.\ small-state discretisation}
-\label{tab:state_redesign}
-\begin{tabular}{lll}
-\toprule
-\textbf{Feature} & \textbf{Original} & \textbf{Small State} \\
-\midrule
-\texttt{n\_open}      & 11--13 bins         & 3 bins (low/med/high) \\
-\texttt{n\_new}       & 11--13 bins         & 3 bins               \\
-\texttt{n\_recurrent} & 5--8 bins           & 3 bins               \\
-\texttt{rolling\_24h} & 5--8 bins           & \textbf{dropped}     \\
-season                & 4 values            & 4 values             \\
-hour                  & 6 periods           & 4 periods            \\
-dow                   & 2 (wkday/wkend)     & 2                    \\
-borough               & 5 boroughs          & \textbf{dropped}     \\
-\midrule
-\textbf{State space} & $\approx$12{,}607 reachable & $3^3 \times 4 \times 4 \times 2 = 864$ theoretical \\
-\textbf{Q-table visited} & 12{,}607 states & \textbf{108 states} \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-\subsection{Dropping Borough: Decision Rationale}
-
-The decision to drop the borough index warrants justification.
-Borough is a proxy for two things: building density and historical complaint rates.
-However, both effects are already captured at runtime by \texttt{n\_open}, \texttt{n\_new}, and \texttt{n\_recurrent}---if the Bronx has a bad week, that registers directly in the complaint counts the agent observes.
-
-Including borough forces the agent to re-learn essentially the same Q-values five times over (once per borough), multiplying the data requirement by $5\times$.
-With $\approx$15{,}000 training timesteps split across five boroughs, each borough sub-population averages only $\approx$3{,}000 observations.
-The top 3 boroughs (Manhattan, Brooklyn, Bronx) account for 80\% of complaints, meaning Staten Island and Queens sub-tables are trained on only $\approx$400 and $\approx$900 samples respectively---far too few for convergence.
-For these reasons, borough is omitted from the redesigned discretisation.
-
-\subsection{Results}
-
-\begin{figure}[H]
-  \centering
-  \begin{subfigure}[t]{0.48\textwidth}
-    \includegraphics[width=\textwidth]{td_training_curves_baseline_small_state.png}
-    \caption{TD training curve (small state)}
-  \end{subfigure}\hfill
-  \begin{subfigure}[t]{0.48\textwidth}
-    \includegraphics[width=\textwidth]{dqn_training_curves_baseline_small_state.png}
-    \caption{DQN training curve (small state)}
-  \end{subfigure}
-  \caption{Training curves with the small-state discretisation. TD now converges cleanly.}
-  \label{fig:training_small}
-\end{figure}
-
-\begin{figure}[H]
-  \centering
-  \includegraphics[width=0.7\textwidth]{comparison_backtest_baseline_small_state.png}
-  \caption{Backtest reward distribution with small-state discretisation.
-  TD small state recovers to well above random.}
-  \label{fig:backtest_small}
-\end{figure}
-
-\begin{table}[H]
-\centering
-\caption{Impact of state space redesign on backtest performance}
-\label{tab:small_state_results}
-\begin{tabular}{lrrr}
-\toprule
-\textbf{Agent} & \textbf{Backtest Reward} & \textbf{vs.\ Random} & \textbf{States} \\
-\midrule
-Random (small)   & $-989 \pm 257$      & ---      & ---    \\
-TD (original)    & $-1{,}475 \pm 259$  & $-55\%$  & 12{,}607 \\
-TD (small state) & $+314 \pm 362$      & $\mathbf{+132\%}$ & \textbf{108} \\
-DQN (small)      & $+1{,}728 \pm 571$  & $+275\%$ & 3-layer NN \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-\begin{table}[H]
-\centering
-\caption{Action distribution with small-state discretisation (\% of backtest steps)}
-\label{tab:small_actions}
-\begin{tabular}{lrrrrr}
-\toprule
-\textbf{Agent} & \textbf{Close} & \textbf{Refer} & \textbf{Outreach} & \textbf{Schedule} & \textbf{Dispatch} \\
-\midrule
-TD (small state) & 8\% & 17\% & \textbf{37\%} & 17\% & 21\% \\
-DQN (small)      & 0\% &  0\% &  9\%          & \textbf{91\%} &  0\% \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-\subsection{Analysis: What the Agent Learned}
-
-With dense Q-table coverage, the TD agent converges to a clear policy preference: \textit{Pre-emptive Outreach} (37\% of actions), followed by \textit{Dispatch Immediately} (21\%) and balanced distribution across the remaining actions.
-This contrasts sharply with DQN's near-singular \textit{Schedule Inspection} (91\%) policy.
-
-The divergence reflects two different optimisation pressures:
-\begin{itemize}[nosep]
-  \item DQN, with full state generalisation across the neural network, discovers the long-run globally optimal action (systematic inspection clears the most complaints per unit cost over the long horizon).
-  \item The tabular TD agent, operating at finer state resolution within 108 learned states, discovers that proactive outreach is best in the \textit{average} state it visits---suggesting that in the coarsened feature space, outreach has the highest average reward per step.
-\end{itemize}
-
-\subsection{Verdict}
-
-State representation is a first-class design decision in tabular RL, not an afterthought.
-The same algorithm (Q-learning with eligibility traces, identical hyperparameters) went from underperforming random by $55\%$ to beating it by $132\%$ purely through state space redesign.
-The lesson is practical: when tabular RL underperforms, the first diagnostic should be \textit{state density}, not hyperparameter tuning.
-
-\clearpage
-
-% ════════════════════════════════════════════════════════════════════════════
-\section{Policy Recommendations}
-\label{sec:policy}
-
-Based on the analysis of both the DQN agent (Section~5) and the redesigned TD agent (Section~6), we derive the following operational recommendations for the DOB.
-
-\subsection{Default Strategy: Schedule Inspections}
-
-The DQN agent's dominant finding is that \textit{Schedule Inspection} ($91$--$99\%$ of actions) is the highest long-run reward action.
-This should be the DOB's default response for all but the most extreme complaint situations.
-Systematic scheduling builds a clearing queue, prevents complaint backlog from compounding, and avoids the cost of emergency dispatch.
-
-\subsection{Proactive Community Outreach}
-
-The TD agent's convergence to \textit{Pre-emptive Outreach} (37\% of actions) in the coarsened state space suggests that outreach has a high average payoff---particularly during periods of moderate complaint load where inspection resources are already stretched.
-The DOB should establish a structured outreach programme (phone, digital notices, building manager alerts) to pre-empt recurrent complaints before they are filed.
-
-\subsection{Target Chronic Buildings}
-
-Buildings with high recurrence (\texttt{n\_recurrent} $\geq 4$) are sources of repeated complaints.
-Both agents prioritise non-passive actions for high recurrence states: DQN schedules frequent inspections; TD recommends outreach.
-Either approach avoids the passive \textit{Close} action, which has the highest re-complaint rate.
-A targeted compliance programme for buildings with 4+ complaints per year could materially reduce total complaint volume.
-
-\subsection{Avoid Passive Closure}
-
-Neither agent selects \textit{Close / No Action} as a meaningful strategy ($\leq 8\%$ in the small-state model, $0\%$ in DQN).
-Passive closure generates the most complaints in subsequent periods---the $-0.5 \times \text{unresolved}$ penalty in the reward function reflects this, and both agents have successfully learned to avoid it.
-The DOB should audit its current closure rate and replace passive closures with scheduled inspections or outreach wherever possible.
-
-\subsection{Geographic Prioritisation}
-
-While the small-state TD model omits borough for training efficiency, the DOB should still prioritise the top complaint-generating boroughs (Manhattan, Brooklyn, Bronx) when allocating inspection resources.
-The complaint arrival rates (\texttt{n\_new}, \texttt{n\_open}) captured in the state already steer the agent toward high-burden periods; geographic focus amplifies this by ensuring the best inspectors are deployed to the highest-impact locations.
-
-\subsection{The Case for a Hybrid Strategy}
-
-The divergence between TD and DQN policies---outreach-heavy vs.\ inspection-heavy---need not be a contradiction.
-A hybrid dispatch rule is suggested:
-
-\begin{enumerate}[nosep]
-  \item When \texttt{n\_recurrent} is elevated ($\geq 4$): prioritise \textit{Pre-emptive Outreach} to break recurrence cycles.
-  \item When \texttt{n\_recurrent} is low but \texttt{n\_open} is high: default to \textit{Schedule Inspection} to systematically clear the backlog.
-\end{enumerate}
-
-Neither the DQN nor the TD agent explicitly implements this conditional rule---they each approximate one end of it---but the combined evidence from both policies points toward this as a more complete strategy.
-
-\clearpage
-
-% ════════════════════════════════════════════════════════════════════════════
-\section{Weather Feature Investigation}
-\label{sec:weather}
-
-\subsection{Motivation}
-
-Temperature is a known driver of boiler complaint volume---cold snaps cause boiler failures and increase demand for inspections.
-The baseline model uses month as a coarse seasonality proxy, but month cannot capture intra-seasonal variation (e.g.\ a mild January vs.\ a brutal one).
-This section investigates whether adding real weather data as state features improves RL policy learning.
-
-\subsection{Data Enrichment and Feature Design}
-
-We sourced hourly NYC temperature data from the Open-Meteo Archive API for January 2020 through March 2026 (54{,}096 hourly records).
-Three weather features were added to the environment state vector, extending it from 8 to 11 dimensions:
-
-\begin{enumerate}[nosep]
-  \item \textbf{Current temperature}: The actual hourly temperature at the time of the decision step.
-  \item \textbf{24h forecast proxy}: Average of realised temperatures over the following 24 hours.
-  \item \textbf{48h forecast proxy}: Average of realised temperatures over the following 48 hours.
-\end{enumerate}
-
-The forecast proxy features use realised future temperatures (hindsight data).
-Any gains from these features represent an upper bound on what a real-time weather forecast integration could achieve---in production, forecast errors would reduce the benefit.
-
-\subsection{Results}
-
-\begin{figure}[H]
-  \centering
-  \includegraphics[width=0.7\textwidth]{comparison_backtest_weather_features.png}
-  \caption{Backtest reward distribution with weather features. DQN performance collapses.}
-  \label{fig:backtest_weather}
-\end{figure}
-
-\begin{figure}[H]
-  \centering
-  \includegraphics[width=0.9\textwidth]{master_comparison.png}
-  \caption{Master comparison: all 6 experimental conditions (left: backtest reward; right: action distribution).}
-  \label{fig:master}
-\end{figure}
-
-\begin{table}[H]
-\centering
-\caption{Weather feature investigation results vs.\ baseline}
-\label{tab:weather_results}
-\begin{tabular}{lrrrr}
-\toprule
-\textbf{Condition} & \textbf{TD Backtest} & \textbf{DQN Backtest} & \textbf{TD $\Delta$} & \textbf{DQN $\Delta$} \\
-\midrule
-Baseline (no weather)   & $-1{,}475 \pm 259$ & $+1{,}866 \pm 377$ & ---     & --- \\
-Weather features added  & $-949 \pm 307$     & $-4{,}060 \pm 202$ & $+526$ & $-5{,}926$ \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-\subsection{Analysis: Does Weather Really Help?}
-
-The results are mixed and do not support a clear benefit from adding weather features:
-
-\begin{itemize}[nosep]
-  \item \textbf{TD}: Marginal improvement ($+526$ points, from $-1{,}475$ to $-949$). However, the TD agent remains below random---the improvement is from reducing a failure, not enabling success. The expanded state space (46{,}530 states with weather bins) makes the sparsity problem even worse than the original 12{,}607-state baseline.
-  \item \textbf{DQN}: Severe degradation ($-5{,}926$ points, from $+1{,}866$ to $-4{,}060$). Adding temperature features likely disrupts the learned feature representations in the neural network, particularly when temperature is unnormalised and on a different scale to the count-based features.
-\end{itemize}
-
-\subsection{Verdict}
-
-The results are seed-dependent, the benefit for TD is coincidental rather than systematic, and the cost to DQN is severe.
-The month-based seasonality proxy in the baseline state already captures the primary seasonal signal.
-Adding raw temperature features without (a) normalisation, (b) integration into the arrival model, and (c) multi-seed validation does not produce reliable gains.
-\textbf{Weather features are excluded from the final recommended model.}
-
-\clearpage
-
-% ════════════════════════════════════════════════════════════════════════════
-\section{10. REINFORCE Implementation}
-\label{sec:a3_reinforce}
-
-Assignment 3 extends the baseline complaint-dispatch pipeline with REINFORCE and a learned value baseline.
-The policy network is a two-layer MLP mapping the 8-dimensional continuous state vector to a 5-way action distribution.
-A second two-layer MLP estimates $V(s)$ and serves as a control variate for variance reduction.
-For each episode, Monte Carlo returns are computed exactly, advantages are formed as $G_t - V(s_t)$, the policy is updated with the REINFORCE gradient, and the baseline is trained by mean-squared error regression on the same returns.
-The implementation mirrors the DQN code style already used in the repository: GPU is enabled when available, training curves are saved to \texttt{results/}, and the policy and baseline are written separately to \texttt{models/reinforce\_policy.pt} and \texttt{models/reinforce\_baseline.pt}.
-
-\begin{figure}[H]
-  \centering
-  \safeincludegraphics[width=0.82\textwidth]{reinforce_training_curves_a3.png}
-  \caption{REINFORCE training curves under the Assignment 3 baseline configuration. The figure records reward, policy loss, baseline loss, and policy entropy over the 200-episode training budget.}
-  \label{fig:reinforce_training}
-\end{figure}
-
-To preserve Assignment 2 reproducibility, the original environment source file is left untouched.
-Instead, Assignment 3 introduces an A3-specific wrapper environment that preserves the same transition and reward structure when all reward weights are set to $1.0$, but also exposes richer telemetry for analysis.
-Each step now records the immediate action cost, number of complaints resolved, sampled resolution hours for resolved complaints, newly induced recurrences, and grouped reward components for speed, cost, and retention.
-These additions are necessary for the Pareto analysis in Section~\ref{sec:a3_pareto} while keeping the A2 scripts exactly reproducible.
-
-\section{11. Comparative Results}
-\label{sec:a3_compare}
-
-The REINFORCE policy is evaluated against the checked-in DQN baseline and a random agent using the same held-out protocol: 50 backtest episodes on the post-2024 split with seed 42.
-To keep the comparison apples-to-apples, all three agents are scored inside the Assignment 3 wrapper environment with baseline reward weights.
-This ensures that the new telemetry and metrics are available for every method while preserving the Assignment 2 reward semantics.
-
-\begin{figure}[H]
-  \centering
-  \safeincludegraphics[width=0.92\textwidth]{comparison_backtest_a3.png}
-  \caption{Assignment 3 comparison between Random, DQN, and REINFORCE. The left panel shows mean backtest reward with standard deviation; the right panel compares the learned action mix for DQN and REINFORCE.}
+  \safeincludegraphics[width=0.9\textwidth]{comparison_backtest_a3.png}
+  \caption{Assignment 3 comparison between Random, DQN, and REINFORCE on the held-out split.}
   \label{fig:a3_comparison}
 \end{figure}
 
-The exact numeric outputs are saved in \texttt{results/results\_a3.json}.
-This file stores train-set evaluation, held-out backtest reward, action frequencies, and the new operational metrics used later in the Pareto study.
-The comparison is intended to answer two complementary questions: whether a Monte Carlo policy-gradient method can compete with the strong DQN baseline on reward, and whether it learns a qualitatively different dispatch policy that may be useful even when its raw score is lower.
+REINFORCE slightly outperforms the stored DQN checkpoint on held-out reward, but the gap is modest and both neural agents are effectively tied on operational metrics.
+The qualitative result is stronger than the numeric gap: both methods converge to an almost identical inspection-heavy policy, so REINFORCE is best viewed as a competitive baseline rather than a qualitatively new dispatch rule.
 
-\section{12. Shapley Feature Analysis}
-\label{sec:a3_shap}
+\begin{table}[H]
+\centering
+\caption{Held-out Assignment 3 backtest results (50 episodes)}
+\label{tab:a3_results}
+\begin{tabular}{lrrrrr}
+\toprule
+\textbf{Agent} & \textbf{Reward} & \textbf{vs.\ Random} & \textbf{Speed (hrs)} & \textbf{Cost} & \textbf{Retention} \\
+\midrule
+Random     & $-984.2 \pm 295.5$ & ---         & 81.4  & 992.2  & 0.904 \\
+DQN        & $1862.8 \pm 336.8$ & $+289.3\%$ & 113.4 & 644.2  & 0.920 \\
+REINFORCE  & $1925.1 \pm 273.9$ & $+295.6\%$ & 113.2 & 644.9  & 0.919 \\
+\bottomrule
+\end{tabular}
+\end{table}
 
-The Assignment 3 feature-importance analysis is performed on the learned baseline network rather than the stochastic policy head.
-This choice gives a scalar target $V(s)$ that is easier to explain reliably with SHAP and more stable across repeated runs.
-The explainer first attempts \texttt{shap.DeepExplainer}; if that path fails because of PyTorch compatibility issues, the pipeline falls back immediately to \texttt{shap.GradientExplainer}.
-Background states are sampled from the training environment, explanation states are sampled from the held-out test environment, and the resulting mean absolute SHAP values induce a global ranking over the 8 state features.
+Action distributions confirm the convergence pattern: REINFORCE selects \textit{Schedule Inspection} on $99.84\%$ of held-out steps, while DQN uses it on $99.33\%$ of steps and spends the remainder almost entirely on referrals.
+Both methods therefore beat random mainly by learning a strong inspection default rather than by discovering a diverse mixed strategy.
 
 \begin{figure}[H]
   \centering
@@ -635,21 +166,30 @@ Background states are sampled from the training environment, explanation states 
     \safeincludegraphics[width=\textwidth]{shap_bar_a3.png}
     \caption{Mean absolute SHAP values}
   \end{subfigure}
-  \caption{Assignment 3 Shapley analysis for the REINFORCE baseline network. The ranked top-5 features are exported to \texttt{results/results\_a3.json}.}
+  \caption{Assignment 3 SHAP analysis for the REINFORCE baseline network.}
   \label{fig:a3_shap}
 \end{figure}
 
-This analysis serves two purposes.
-First, it provides an interpretable ranking of which complaint-state features matter most to the learned value estimates.
-Second, it gives a principled feature shortlist for discussing why certain reward-weight settings in Section~\ref{sec:a3_pareto} push the policy toward faster remediation, lower operational cost, or higher recurrence avoidance.
+\begin{table}[H]
+\centering
+\caption{Top-5 features by mean absolute SHAP value}
+\label{tab:a3_top5}
+\begin{tabular}{rll}
+\toprule
+\textbf{Rank} & \textbf{Feature} & \textbf{Mean $|$SHAP$|$} \\
+\midrule
+1 & \texttt{n\_open}      & 27.915 \\
+2 & \texttt{rolling\_24h} & 3.041 \\
+3 & \texttt{n\_recurrent} & 1.738 \\
+4 & \texttt{hour}         & 1.566 \\
+5 & \texttt{dow}          & 0.526 \\
+\bottomrule
+\end{tabular}
+\end{table}
 
-\section{13. Reward Sensitivity \& Pareto Frontier}
-\label{sec:a3_pareto}
-
-The reward-sensitivity study retrains REINFORCE from scratch over 15 fixed weight combinations spanning the speed, cost, and retention components of the reward.
-For each setting, the backtest records three operational metrics: average sampled remediation speed in hours, total action cost, and a housing-retention proxy defined as one minus the recurrence rate.
-Because these objectives conflict, no single weighting is expected to dominate across every metric.
-The Pareto frontier therefore provides a more decision-relevant view of the policy landscape than reward alone.
+The ranking is dominated by \texttt{n\_open}, showing that backlog pressure is the first-order driver of value.
+Recent 24-hour demand and recurrence burden are the next most important signals, followed by time-of-day and weekday/weekend context.
+In other words, the learned policy is reacting primarily to queue conditions and only secondarily to timing effects.
 
 \begin{figure}[H]
   \centering
@@ -661,38 +201,40 @@ The Pareto frontier therefore provides a more decision-relevant view of the poli
     \safeincludegraphics[width=\textwidth]{pareto_frontier_2d.png}
     \caption{2D projection}
   \end{subfigure}
-  \caption{Pareto frontier across the 15 reward-weight settings in Assignment 3. Frontier points are non-dominated under the objective of minimizing remediation speed and cost while maximizing housing retention.}
+  \caption{Pareto frontier across the 15 Assignment 3 reward-weight settings.}
   \label{fig:a3_pareto}
 \end{figure}
 
-The sweep results are written to \texttt{results/results\_a3.json}, including a boolean indicator for whether each configuration lies on the non-dominated frontier.
-Operationally, the frontier is useful because it turns the reward design question into an explicit policy trade-off: faster closure typically requires spending more, while aggressively minimizing cost can leave more complaints unresolved long enough to recur.
-This framing is more aligned with agency decision-making than a single scalar reward.
+The 15-point reward sweep produces a 12-point non-dominated frontier, which means most weight settings trade off one objective for another rather than being clearly inferior.
+The speed-heavy setting $(3,1,1)$ delivers the highest reward and the best measured remediation speed, but only by paying much higher cost.
+The retention-oriented frontier point $(1,2,1)$ sacrifices scalar reward to raise housing retention to $0.980$.
 
-\section{Conclusions \& Future Work}
+\begin{table}[H]
+\centering
+\caption{Notable reward-weight settings from the Pareto study}
+\label{tab:a3_pareto}
+\begin{tabular}{p{3.3cm}ccccc}
+\toprule
+\textbf{Setting} & \textbf{$w_s$} & \textbf{$w_c$} & \textbf{$w_r$} & \textbf{Reward} & \textbf{Key outcome} \\
+\midrule
+Baseline                 & 1.0 & 1.0 & 1.0 & 1925.1  & Balanced reference point \\
+Highest reward           & 3.0 & 1.0 & 1.0 & 31761.0 & 46.9h speed, cost 2156.0, retention 0.921 \\
+Highest retention        & 1.0 & 2.0 & 1.0 & -3808.5 & 69.6h speed, cost 1725.8, retention 0.980 \\
+Low-cost degenerate edge & 1.0 & 1.0 & 3.0 & -10603.3 & zero cost / zero resolved-hours artifact \\
+\bottomrule
+\end{tabular}
+\end{table}
 
-\subsection{Summary}
+One caveat is important: the frontier includes a degenerate low-cost corner at $(1,1,3)$ with zero cost and zero recorded resolution-hours.
+This point is Pareto-optimal numerically only because the policy essentially refuses to act, so it is not a useful operational policy even though it survives the frontier filter.
+The SHAP results help interpret the remaining frontier points: because \texttt{n\_open} and \texttt{rolling\_24h} dominate the value model, increasing the speed weight rewards policies that clear heavy backlogs aggressively, whereas recurrence-sensitive settings preserve housing retention at the expense of scalar reward.
 
-This report demonstrates that RL is a viable approach to the NYC DOB boiler complaint dispatch problem.
-DQN achieves $+296\%$ over random with a consistent inspection-scheduling policy.
-Tabular TD, once the state space is redesigned for density (108 states vs.\ 12{,}607), achieves $+132\%$ over random with a complementary outreach-focused policy.
-Weather features do not reliably improve either agent.
-Assignment 3 adds a policy-gradient baseline through REINFORCE, a SHAP-based ranking of the state features, and a 15-point reward sensitivity sweep that exposes the trade-off frontier between remediation speed, operational cost, and recurrence avoidance.
+\section{Conclusion}
 
-The most actionable finding is methodological: \textit{state space design is as important as algorithm selection in tabular RL}.
-A well-designed 108-state space outperformed a poorly designed 12{,}607-state space using identical learning hyperparameters.
-At the same time, Assignment 3 shows that algorithm comparison alone is incomplete: the more useful managerial view comes from combining policy quality with explainability and multi-objective trade-off analysis.
-
-\subsection{Future Work}
-
-\begin{itemize}[nosep]
-  \item \textbf{Higher-fidelity environment}: Incorporate multivariate outcome models (logistic regression or gradient boosting) to better estimate action effects.
-  \item \textbf{Real deployment}: Test the learned policies on live DOB data with A/B testing. Offline metrics may not transfer to online performance due to distribution shift.
-  \item \textbf{Further TD improvement}: Function approximation such as linear TD with tile coding would combine the generalisation of DQN with the interpretability of tabular methods.
-  \item \textbf{Hierarchical policy}: Decouple the learning into two stages---first decide whether to act immediately or defer, then decide the action type.
-  \item \textbf{Causal inference}: Use causal models (causal forest, propensity matching) to estimate the true causal effect of each action from observational data.
-  \item \textbf{Weather normalisation}: If weather features are revisited, normalise temperature to $z$-scores and test multi-seed to separate signal from noise.
-\end{itemize}
+Assignment 3 shows that REINFORCE is a viable neural baseline for the DOB dispatch problem, but it does not materially change the learned decision rule relative to DQN.
+The strongest practical findings come instead from the interpretability and sensitivity analyses:
+the value model is dominated by backlog and recent-demand signals, and the reward sweep demonstrates that agency priorities can move the operating point far more than switching between strong neural RL algorithms.
+For the current simulator, the default weights remain a sensible compromise, while the Pareto frontier makes the budget-versus-service trade-off explicit for decision-makers.
 
 \clearpage
 
@@ -703,7 +245,7 @@ At the same time, Assignment 3 shows that algorithm comparison alone is incomple
 
 This assignment was completed with the assistance of AI tools.
 Specifically, \textbf{Claude} (Anthropic) was used to help design the reward function, structure the report, interpret experimental results, and generate figures.
-\textbf{Codex} (OpenAI) was used to implement the small-state discretisation changes in \texttt{boiler\_env.py} and \texttt{run\_all.py}.
+\textbf{Codex} (OpenAI) was used to implement the small-state discretisation changes in \texttt{boiler\_env.py} and \texttt{run\_all.py}, add the Assignment 3 REINFORCE/SHAP/reward-sweep pipeline, and synchronise the final report bundle with the generated artifacts.
 All analysis, experimental design decisions, and conclusions are the author's own---the AI tools were used as a capable assistant, not as a replacement for understanding.
 Every result and recommendation in this report has been reviewed and validated by the author.
 
@@ -738,7 +280,7 @@ Complaint Unresolved / Pending          & (state feature)      & Stays open \\
 \section{Source Code}
 
 The following source files constitute the complete implementation.
-All files are in the \texttt{src/} directory of the project repository (branch \texttt{codex/a3-reinforce-handoff}).
+The authoritative source lives in the repository \texttt{src/} directory, and the copies listed below are bundled into \texttt{report/assignment3/} so this report remains self-contained.
 
 \subsection*{\texttt{boiler\_env.py}}
 \lstinputlisting[caption={boiler\_env.py --- Gym-compatible boiler complaint environment}]{boiler_env.py}
@@ -787,9 +329,9 @@ All files are in the \texttt{src/} directory of the project repository (branch \
 \texttt{src/a3\_boiler\_env.py}               & Assignment 3 wrapper environment \\
 \texttt{src/reinforce\_agent.py}              & REINFORCE with neural baseline \\
 \texttt{src/run\_a3.py}                       & Assignment 3 experiment harness \\
-\texttt{results/*.json}                       & Experiment result files (3 conditions) \\
-\texttt{results/*.png}                        & Training curves and comparison plots \\
-\texttt{report.js}                            & Node.js report generation script \\
+\texttt{results/*.json}                       & Baseline, weather, and Assignment 3 experiment outputs \\
+\texttt{results/*.png}                        & Training curves, comparisons, SHAP, and Pareto plots \\
+\texttt{report/assignment3/main.tex}          & Assignment 3 report source \\
 \bottomrule
 \end{tabular}
 \end{table}

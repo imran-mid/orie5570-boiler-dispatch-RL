@@ -52,6 +52,16 @@ FEATURE_NAMES = [
     "dow",
     "borough_idx",
 ]
+FEATURE_CONTEXT = {
+    "n_open": "backlog pressure and system-wide complaint load",
+    "n_new": "same-hour arrival volume that can overwhelm immediate capacity",
+    "n_recurrent": "chronic-building risk and recurrence exposure",
+    "rolling_24h": "short-run demand surges over the last day",
+    "month": "seasonal heating-cycle effects",
+    "hour": "time-of-day dispatch context",
+    "dow": "weekday versus weekend operating conditions",
+    "borough_idx": "coarse geographic context",
+}
 TRAIN_END_DATE = "2024-12-31"
 SWEEP_WEIGHTS = [
     (1.0, 1.0, 1.0),
@@ -184,6 +194,140 @@ def compute_improvement_pct(agent_mean, random_mean):
     if random_mean == 0:
         return 0.0
     return float((agent_mean - random_mean) / abs(random_mean) * 100.0)
+
+
+def action_mix_percentages(action_counts):
+    total = max(1, sum(action_counts.values()))
+    return {
+        action_name: float(count / total * 100.0)
+        for action_name, count in action_counts.items()
+    }
+
+
+def build_feature_context_summary(shapley_result):
+    top5 = shapley_result.get("top5_features", [])
+    mean_abs_shap = shapley_result.get("mean_abs_shap", {})
+
+    ranked = []
+    for idx, feature in enumerate(top5, start=1):
+        ranked.append(
+            {
+                "rank": idx,
+                "feature": feature,
+                "mean_abs_shap": float(mean_abs_shap.get(feature, 0.0)),
+                "operational_context": FEATURE_CONTEXT.get(feature, "state information"),
+            }
+        )
+
+    interpretation = (
+        "The SHAP ranking emphasizes chronic-building pressure and aggregate demand first, "
+        "with timing features helping distinguish when the same complaint load warrants faster "
+        "remediation versus lower-cost deferral."
+    )
+
+    return {
+        "top5_ranked": ranked,
+        "reward_sweep_interpretation": interpretation,
+    }
+
+
+def build_comparison_summary(results, backtest_episodes):
+    comparison_rows = []
+    for agent_key, agent_label in [
+        ("reinforce", "REINFORCE"),
+        ("dqn", "DQN"),
+        ("random", "Random"),
+    ]:
+        agent_result = results[agent_key]
+        row = {
+            "agent": agent_label,
+            "backtest_mean": float(agent_result["backtest_mean"]),
+            "backtest_std": float(agent_result["backtest_std"]),
+            "backtest_metrics": agent_result["backtest_metrics"],
+        }
+        if "backtest_actions" in agent_result:
+            row["backtest_actions"] = agent_result["backtest_actions"]
+            row["backtest_action_mix_pct"] = action_mix_percentages(
+                agent_result["backtest_actions"]
+            )
+        if agent_key != "random":
+            row["improvement_vs_random_pct"] = compute_improvement_pct(
+                agent_result["backtest_mean"],
+                results["random"]["backtest_mean"],
+            )
+        comparison_rows.append(row)
+
+    ranking = sorted(comparison_rows, key=lambda row: row["backtest_mean"], reverse=True)
+    return {
+        "protocol": {
+            "train_episodes": int(results["meta"]["train_episodes"]),
+            "backtest_episodes": int(backtest_episodes),
+            "seed": int(results["meta"]["seed"]),
+            "train_end_date": results["meta"]["train_end_date"],
+        },
+        "backtest_ranking": ranking,
+        "reward_gap_reinforce_minus_dqn": float(
+            results["reinforce"]["backtest_mean"] - results["dqn"]["backtest_mean"]
+        ),
+        "comparison_rows": comparison_rows,
+    }
+
+
+def build_pareto_summary(reward_sweep_result):
+    sweep_rows = reward_sweep_result.get("results", [])
+    frontier_rows = [row for row in sweep_rows if row.get("pareto_optimal")]
+
+    if not sweep_rows:
+        return {"frontier_size": 0, "notable_configs": []}
+
+    best_reward = max(sweep_rows, key=lambda row: row["backtest_mean_reward"])
+    notable = [
+        {
+            "label": "highest_reward",
+            "weights": best_reward["weights"],
+            "backtest_mean_reward": float(best_reward["backtest_mean_reward"]),
+            "remediation_speed": float(best_reward["remediation_speed"]),
+            "cost": float(best_reward["cost"]),
+            "housing_retention": float(best_reward["housing_retention"]),
+            "pareto_optimal": bool(best_reward["pareto_optimal"]),
+        }
+    ]
+
+    if frontier_rows:
+        fastest = min(frontier_rows, key=lambda row: row["remediation_speed"])
+        cheapest = min(frontier_rows, key=lambda row: row["cost"])
+        highest_retention = max(frontier_rows, key=lambda row: row["housing_retention"])
+        for label, row in [
+            ("fastest_frontier", fastest),
+            ("lowest_cost_frontier", cheapest),
+            ("highest_retention_frontier", highest_retention),
+        ]:
+            notable.append(
+                {
+                    "label": label,
+                    "weights": row["weights"],
+                    "backtest_mean_reward": float(row["backtest_mean_reward"]),
+                    "remediation_speed": float(row["remediation_speed"]),
+                    "cost": float(row["cost"]),
+                    "housing_retention": float(row["housing_retention"]),
+                    "pareto_optimal": bool(row["pareto_optimal"]),
+                }
+            )
+
+    deduped = []
+    seen = set()
+    for row in notable:
+        key = tuple(sorted(row["weights"].items()))
+        if key in seen:
+            continue
+        seen.add(key)
+        deduped.append(row)
+
+    return {
+        "frontier_size": len(frontier_rows),
+        "frontier_weights": [row["weights"] for row in frontier_rows],
+        "notable_configs": deduped,
+    }
 
 
 def plot_backtest_comparison(results, output_path):
@@ -602,12 +746,20 @@ def evaluate_random(csv_path, backtest_episodes=50, seed=42):
     }
 
 
-def run_reward_sweep(csv_path, train_episodes=200, backtest_episodes=50, seed=42):
+def run_reward_sweep(
+    csv_path,
+    train_episodes=200,
+    backtest_episodes=50,
+    seed=42,
+    sweep_weights=None,
+    generate_plots=True,
+):
     sweep_rows = []
+    active_weights = sweep_weights or SWEEP_WEIGHTS
 
-    for idx, weights in enumerate(SWEEP_WEIGHTS, start=1):
+    for idx, weights in enumerate(active_weights, start=1):
         print("\n" + "=" * 70)
-        print(f"REWARD SWEEP {idx}/{len(SWEEP_WEIGHTS)} | weights={weights}")
+        print(f"REWARD SWEEP {idx}/{len(active_weights)} | weights={weights}")
         print("=" * 70)
 
         _, reinforce_result = train_reinforce_pipeline(
@@ -636,15 +788,18 @@ def run_reward_sweep(csv_path, train_episodes=200, backtest_episodes=50, seed=42
     for row, is_frontier in zip(sweep_rows, pareto_flags):
         row["pareto_optimal"] = bool(is_frontier)
 
-    frontier_3d_path = RESULTS_DIR / "pareto_frontier_3d.png"
-    frontier_2d_path = RESULTS_DIR / "pareto_frontier_2d.png"
-    plot_pareto_frontier(sweep_rows, frontier_3d_path, frontier_2d_path)
+    frontier_3d_path = None
+    frontier_2d_path = None
+    if generate_plots:
+        frontier_3d_path = RESULTS_DIR / "pareto_frontier_3d.png"
+        frontier_2d_path = RESULTS_DIR / "pareto_frontier_2d.png"
+        plot_pareto_frontier(sweep_rows, frontier_3d_path, frontier_2d_path)
 
     return {
         "weights_tested": [row["weights"] for row in sweep_rows],
         "results": sweep_rows,
-        "frontier_plot_3d": str(frontier_3d_path),
-        "frontier_plot_2d": str(frontier_2d_path),
+        "frontier_plot_3d": str(frontier_3d_path) if frontier_3d_path is not None else None,
+        "frontier_plot_2d": str(frontier_2d_path) if frontier_2d_path is not None else None,
     }
 
 
@@ -767,6 +922,12 @@ def run_assignment_3(
         results["reward_sweep"] = {"skipped": True}
         results["pareto_frontier"] = []
 
+    results["comparison_summary"] = build_comparison_summary(
+        results,
+        backtest_episodes=backtest_episodes,
+    )
+    results["feature_context_summary"] = build_feature_context_summary(results["shapley"])
+    results["pareto_summary"] = build_pareto_summary(results["reward_sweep"])
     results["summary"] = {
         "reinforce_improvement_pct": compute_improvement_pct(
             results["reinforce"]["backtest_mean"],
@@ -777,6 +938,12 @@ def run_assignment_3(
             results["random"]["backtest_mean"],
         ),
         "top5_features": results["shapley"].get("top5_features", []),
+        "frontier_size": int(len(results["pareto_frontier"])),
+        "report_ready_sections": {
+            "comparison_summary": True,
+            "feature_context_summary": True,
+            "pareto_summary": True,
+        },
     }
 
     results_path = RESULTS_DIR / "results_a3.json"

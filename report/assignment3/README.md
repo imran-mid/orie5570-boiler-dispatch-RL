@@ -19,4 +19,5 @@ lualatex main.tex
 Notes:
 
 - This folder is intentionally separate from `report/latex-assignment-2` so Assignment 2 remains unchanged.
-- The current checked-in artifacts may still reflect smoke-test outputs unless they have been regenerated with the full A3 run.
+- The bundle is generated from the authoritative `src/` and `results/` files and now reflects the full Assignment 3 run (`train_episodes=200`, `backtest_episodes=50`, `seed=42`).
+- If you regenerate Assignment 3 from `src/run_a3.py`, the copied A3 source files and figures in this folder should refresh automatically.
